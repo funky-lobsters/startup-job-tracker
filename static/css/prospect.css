@@ -1261,3 +1261,51 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
   .job-tags-row { margin-top: -12px; }
 }
 .full-description + .more-jobs .section-title, .full-description ~ .more-jobs .section-title { margin-top: 36px; }
+
+/* ---- 17. AI-personalised board (Bemnet, Dec 2): one question, chips, "For you" first on Jobs ------------------- */
+.cover-cta { width: auto; display: inline-flex; align-items: center; gap: 6px; align-self: center; }
+.ask-card { margin: 20px 0 0; padding: 28px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); }
+.ask-card label { margin: 0 0 12px; }
+.ask-title { display: block; margin-bottom: 6px; font: 700 26px/1.15 var(--p-font-display); letter-spacing: -0.03em; }
+.ask-help { display: block; font-size: 15px; color: var(--p-grey); }
+.ask-card textarea { font-size: 17px; line-height: 1.5; }
+.ask-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 13px; color: var(--p-grey); }
+.ask-examples .tag { font-weight: 400; }
+.ask-card button { display: inline-flex; align-items: center; gap: 8px; }
+.ask-note { margin: 12px 0 0; font-size: 13px; color: var(--p-grey); }
+.understood { margin-top: 20px; }
+.understood-head { display: flex; justify-content: space-between; align-items: center; }
+.understood-head h2 { margin: 0; }
+.understood-head form { margin: 0; }
+.understood-head .text-link { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; padding: 6px 10px; border: 0; background: none; color: var(--p-blue); font-size: 14px; }
+.about-quote { margin: 14px 0 8px; padding: 0 0 0 14px; border-left: 3px solid var(--p-blue); font-size: 18px; line-height: 1.5; color: var(--p-body); }
+.understood-sub { margin: 0 0 16px; font-size: 14px; color: var(--p-grey); }
+.search-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.search-chip { display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 4px 4px 4px 14px; border-radius: 99px; background: var(--p-well); font-size: 15px; font-weight: 500; list-style: none; }
+.search-chip.chip-role { background: #E8EEF6; color: var(--p-blue); }
+.search-chip.chip-industry { background: #E6F4EC; color: #12693A; }
+.search-chip.chip-stage { background: #FFF2D8; color: #7F4E00; }
+.search-chip form { margin: 0; }
+.search-chip button { width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 13px; line-height: 1; opacity: .65; }
+.search-chip button:hover { background: rgba(0,0,0,.06); opacity: 1; }
+.add-more > summary { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.add-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 14px; }
+.add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
+.add-form label { margin: 0; font-size: 13px; color: var(--p-grey); }
+.add-form select, .add-form input { margin: 4px 0 0; }
+.add-form .button-outline { width: auto; margin: 0; padding: 10px 14px; }
+.view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
+.view-tabs a { padding: 8px 14px; border-radius: 99px; color: var(--p-grey); font-weight: 600; font-size: 15px; text-decoration: none; }
+.view-tabs a span { font-weight: 400; }
+.view-tabs a[aria-current="page"] { background: var(--p-ink); color: var(--p-white); }
+.view-tabs a:not([aria-current]):hover { background: var(--p-well); color: var(--p-ink); }
+.view-tabs .view-tabs-edit { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--p-blue); font-weight: 500; }
+.personalise-hint { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; padding: 12px 16px; border-radius: var(--p-radius); background: #E8EEF6; font-size: 15px; }
+.match-line { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--p-green); }
+.match-you { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -14px 0 24px; font-size: 14px; font-weight: 600; color: var(--p-green); }
+@media (max-width: 640px) {
+  .ask-card { padding: 18px; }
+  .ask-title { font-size: 21px; }
+  .add-grid { grid-template-columns: minmax(0, 1fr); }
+  .view-tabs .view-tabs-edit { margin-left: 0; }
+}

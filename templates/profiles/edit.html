@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load prospect %}
 
-{% block title %}My profile · Prospect{% endblock %}
+{% block title %}My search · Prospect{% endblock %}
 
 {% comment %}
-  Profile, redesigned from the mood board: Nishtha's candidate profile ("covers everything, not crowded": a cover banner,
-  the profile in clear boxes, skills as tags). A banner with your initial, email and how complete the profile is, then
-  two boxes: "About you" and "What you're looking for". Same form fields and Save as before.
+  AI-personalised board (Bemnet, Dec 2): instead of a form, one question: "what are you looking for?". The AI reads the
+  answer (profiles/understand.py) and shows what it understood as chips you can remove or add to. The Jobs page then
+  puts the best matches first (jobs/matching.py), and job pages say how each job matches you.
 {% endcomment %}
 
 {% block content %}
@@ -15,55 +15,85 @@
     <div class="cover-body">
       <span class="avatar" aria-hidden="true">{{ user.email|first|upper }}</span>
       <div class="cover-text">
-        <h1>My profile</h1>
+        <h1>My search</h1>
         <p class="page-sub">{{ user.email }} · only you can see this</p>
       </div>
-      <div class="cover-progress" aria-label="Profile {{ filled }} of 5 filled in">
-        <span class="progress-label">{{ filled }} of 5 filled in</span>
-        <span class="progress-track"><span class="progress-fill" style="width: {% widthratio filled 5 100 %}%"></span></span>
-      </div>
+      {% if not asking %}
+        <a class="button-primary cover-cta" href="{% url 'jobs:list' %}">See my jobs {% icon "chevron" 18 %}</a>
+      {% endif %}
     </div>
   </header>
 
-  <p class="cover-hint">The more you fill in, the better your <a class="link-accent" href="{% url 'recommendations:list' %}">For you</a> picks.</p>
+  {% if asking %}
+    <form method="post" class="ask-card">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="understand">
+      <label for="about">
+        <span class="ask-title">In a sentence or two, what are you looking for?</span>
+        <span class="ask-help">Say it like you'd tell a friend: the kind of role, the startups, where, and anything that matters to you. We'll shape your job board around it.</span>
+      </label>
+      <textarea id="about" name="about" rows="4" maxlength="1000" required
+        placeholder="Second-year MBA, ex-consultant. I want a product or strategy role at an early-stage fintech or climate startup in New York, ideally with equity.">{{ profile.about }}</textarea>
+      <div class="ask-examples" aria-label="Examples">
+        <span>For example:</span>
+        <span class="tag tag-outline">&ldquo;Chief of staff at a seed-stage AI startup, remote is fine&rdquo;</span>
+        <span class="tag tag-outline">&ldquo;Investment associate at a VC fund in New York or Boston&rdquo;</span>
+      </div>
+      <button type="submit" class="button-inline">{% icon "search" 18 %} Personalise my board</button>
+      {% if not ai_ready %}<p class="ask-note">The AI isn&rsquo;t set up here, so you&rsquo;ll pick your preferences by hand after saving.</p>{% endif %}
+    </form>
+  {% else %}
+    <section class="profile-box understood" aria-labelledby="your-search">
+      <div class="understood-head">
+        <h2 id="your-search">Your search</h2>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="restart">
+          <button type="submit" class="text-link">{% icon "edit" 16 %} Rewrite</button></form>
+      </div>
+      <blockquote class="about-quote">&ldquo;{{ profile.about }}&rdquo;</blockquote>
+      <p class="understood-sub">Here&rsquo;s what we understood. Remove anything that&rsquo;s off with ✕, or add more below. Your Jobs page puts matches first.</p>
 
-  <form method="post" class="profile-form profile-grid">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-
-    <section class="profile-box" aria-labelledby="about-you">
-      <h2 id="about-you">About you</h2>
-      {% with field=form.background %}
-        <label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}<small>{{ field.help_text }}</small>{{ field.errors }}</label>
-      {% endwith %}
-      {% with field=form.skills %}
-        <label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}<small>{{ field.help_text }}</small>{{ field.errors }}</label>
-      {% endwith %}
-      {% if skills_list %}
-        <div class="tags skill-tags" aria-label="Your skills">{% for skill in skills_list %}<span class="tag tag-outline">{{ skill }}</span>{% endfor %}</div>
+      {% if chips %}
+        <ul class="search-chips" aria-label="What we understood">
+          {% for kind, value, label in chips %}
+            <li class="search-chip chip-{{ kind }}">
+              <span>{{ label }}</span>
+              <form method="post">{% csrf_token %}
+                <input type="hidden" name="action" value="remove"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
+                <button type="submit" aria-label="Remove {{ label }}">✕</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty-card">Nothing picked yet. Add a few preferences below so we can match jobs to you.</p>
       {% endif %}
-    </section>
 
-    <section class="profile-box" aria-labelledby="looking-for">
-      <h2 id="looking-for">What you&rsquo;re looking for</h2>
-      {% for field in form %}
-        {% if field.name == "preferred_role_types" or field.name == "preferred_stages" %}
-          {# Pick as many as you like: checkboxes shown as chips, blue when picked (same as the job filters). #}
-          <fieldset class="chip-fieldset">
-            <legend>{{ field.label }}</legend>
-            {% for checkbox in field %}
-              <label class="chip chip-check">{{ checkbox.tag }}{{ checkbox.choice_label }}</label>
-            {% endfor %}
-            {{ field.errors }}
-          </fieldset>
-        {% elif field.name == "preferred_locations" %}
-          <label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}<small>{{ field.help_text }}</small>{{ field.errors }}</label>
-        {% endif %}
-      {% endfor %}
+      <details class="add-more"{% if not chips %} open{% endif %}>
+        <summary>{% icon "search" 16 %} Add more</summary>
+        <div class="add-grid">
+          {% for kind, options in addable.items %}
+            {% if options %}
+              <form method="post" class="add-form">{% csrf_token %}
+                <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="{{ kind }}">
+                <label>{% if kind == "role" %}Role{% elif kind == "industry" %}Industry{% else %}Company stage{% endif %}
+                  <select name="value">{% for key, label in options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                </label>
+                <button type="submit" class="button-outline">Add</button>
+              </form>
+            {% endif %}
+          {% endfor %}
+          <form method="post" class="add-form">{% csrf_token %}
+            <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="location">
+            <label>City or &ldquo;Remote&rdquo;<input type="text" name="value" maxlength="40" placeholder="e.g. Boston"></label>
+            <button type="submit" class="button-outline">Add</button>
+          </form>
+          <form method="post" class="add-form">{% csrf_token %}
+            <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="keyword">
+            <label>Anything else<input type="text" name="value" maxlength="30" placeholder="e.g. equity, B2B, first PM"></label>
+            <button type="submit" class="button-outline">Add</button>
+          </form>
+        </div>
+      </details>
     </section>
-
-    <div class="profile-save">
-      <button type="submit" class="button-inline">Save profile</button>
-    </div>
-  </form>
+  {% endif %}
 {% endblock %}

@@ -7,7 +7,18 @@ from recommendations.ai import AIError
 from tracker.models import SavedJob
 
 from . import glance as at_a_glance
+from .matching import GOOD_MATCH, match, rank
 from .models import Company, Job
+
+
+def search_profile(user):
+    """The logged-in person's profile if it has preferences to match jobs against (AI-personalised board), else None."""
+    if not user.is_authenticated:
+        return None
+    from profiles.models import Profile
+
+    profile = Profile.objects.filter(user=user).first()
+    return profile if profile is not None and profile.is_personalised else None
 
 
 def saved_job_ids(user):
@@ -64,8 +75,23 @@ def job_list(request):
     if location:
         jobs = jobs.filter(location=location)
 
+    # AI-personalised board: with a search profile, "For you" (best matches first, with the reasons) is the default
+    # view; ?view=all shows every job newest first. Ranking is plain code over the open jobs: no AI call here.
+    profile = search_profile(request.user)
+    view = "all" if profile is None or request.GET.get("view") == "all" else "for-you"
+    jobs = list(jobs)
+    if view == "for-you":
+        rows = [(job, reasons) for job, _, reasons in rank(jobs, profile)]
+    else:
+        rows = [(job, match(job, profile)[1]) for job in jobs]
+    match_count = sum(1 for job, _ in rows if match(job, profile)[0] >= GOOD_MATCH) if profile else 0
+
     return render(request, "jobs/job_list.html", {
         "jobs": jobs,
+        "rows": rows,
+        "view": view,
+        "personalised": profile is not None,
+        "match_count": match_count,
         "role_choices": Job.RoleType.choices,
         "stage_choices": Company.Stage.choices,
         "industry_choices": industry_choices,
@@ -102,6 +128,7 @@ def job_detail(request, pk):
         # "At a glance" (AI summary of the description): shown if up to date; otherwise the page asks for one in
         # the background (job_glance below) and shows the full description meanwhile.
         "glance": job.glance if at_a_glance.glance_is_current(job) else None,
+        "match_reasons": match(job, search_profile(request.user))[1],
         "needs_glance": at_a_glance.needs_glance(job),
         "saved_job_ids": saved_job_ids(request.user),
     })

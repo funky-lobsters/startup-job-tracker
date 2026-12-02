@@ -27,6 +27,9 @@ def profile_is_empty(profile):
             profile.preferred_role_types,
             profile.preferred_locations.strip(),
             profile.preferred_stages,
+            profile.about.strip(),
+            profile.preferred_industries,
+            profile.keywords,
         ]
     )
 

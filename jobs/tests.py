@@ -90,9 +90,9 @@ class JobListTests(TestCase):
         for i in range(5):
             make_job(f"Role {i}", company=f"Company {i}")
         self.client.force_login(self.user)
-        # Session + user + locations for the filter dropdown + industries with open jobs + my saved job ids
-        # (#28) + one jobs query that also loads companies (no extra query per job).
-        with self.assertNumQueries(6):
+        # Session + user + locations for the filter dropdown + industries with open jobs + my search profile
+        # (personalised board) + my saved job ids (#28) + one jobs query that also loads companies.
+        with self.assertNumQueries(7):
             self.client.get(self.url)
 
 
@@ -255,8 +255,8 @@ class JobDetailTests(TestCase):
     def test_detail_uses_a_fixed_number_of_queries(self):
         self.client.force_login(self.user)
         # Session + user + the job and its company + which jobs I saved (Save button) + 3 more jobs at the company
-        # + similar roles elsewhere (both fixed, never one per job).
-        with self.assertNumQueries(6):
+        # + similar roles elsewhere (both fixed, never one per job) + my search profile (for "Matches your search").
+        with self.assertNumQueries(7):
             self.client.get(self.url)
 
 

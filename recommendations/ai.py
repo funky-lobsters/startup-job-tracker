@@ -67,11 +67,14 @@ class AIError(Exception):
 def describe_profile(profile):
     return "\n".join(
         [
+            f"In their own words: {getattr(profile, 'about', '') or '(not given)'}",
             f"Background: {profile.background or '(not given)'}",
             f"Skills: {profile.skills or '(not given)'}",
             f"Preferred role types: {', '.join(profile.role_type_labels()) or '(any)'}",
             f"Preferred locations: {profile.preferred_locations or '(any)'}",
             f"Preferred company stages: {', '.join(profile.stage_labels()) or '(any)'}",
+            f"Preferred industries: {', '.join(profile.industry_labels()) or '(any)'}",
+            f"Other wishes: {', '.join(profile.keywords) or '(none)'}",
         ]
     )
 

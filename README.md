@@ -304,3 +304,15 @@ python manage.py summarize_jobs --limit 50   # at most 50 jobs per run; each job
 
 Summaries are saved and only redone when a job's description (or the AI model) changes. Descriptions are cleaned
 before they are shown (`jobs/html_clean.py`): only paragraphs, headings, lists, bold and italic survive.
+
+## Personalised job board ("My search")
+
+The Profile page asks one question: *"In a sentence or two, what are you looking for?"*. The AI reads the answer once
+(`profiles/understand.py`) and turns it into preferences the site already knows: role types, industries, stages,
+locations and up to six keywords. It can only pick from our own lists, so it can't invent values. The student sees them
+as chips they can remove (✕) or add to, and can rewrite the sentence at any time.
+
+The Jobs page then opens on a **For you** tab: every job, with the best matches first and a green line saying why
+("Matches you: Product · Fintech · New York"). Ranking is plain arithmetic in `jobs/matching.py` (role and industry
+count most, then stage and location, then keywords), so it is instant and costs no AI calls. **All jobs** shows the
+normal newest-first list. Without an AI key the sentence is still saved and the student picks chips by hand.

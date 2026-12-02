@@ -43,6 +43,7 @@
       <div><dt>Employment</dt><dd>{{ job.employment_type|default:"Not listed" }}</dd></div>
       <div class="fact-pay"><dt>Pay</dt><dd>{{ job.compensation|default:"Not listed" }}</dd></div>
     </dl>
+    {% if match_reasons %}<p class="match-you">{% icon "check" 16 %} Matches your search: {{ match_reasons|join:" · " }}</p>{% endif %}
     <div class="tags job-tags-row">
       <span class="tag">{{ job.get_role_type_display }}</span>
       {% if job.department and job.department|lower != job.get_role_type_display|lower %}<span class="tag">{{ job.department }}</span>{% endif %}

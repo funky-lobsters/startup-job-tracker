@@ -1,8 +1,8 @@
 {# The part of "For you" that the background update replaces. Used by list.html and by the update view. #}
 {% if needs_profile %}
   <div class="empty-card" id="needs-profile">
-    <p>Fill in your profile first (background, skills, the roles and places you want), so we know what you are looking for.</p>
-    <a class="button-primary" href="{% url 'profiles:edit' %}">Fill in my profile</a>
+    <p>Tell us what you&rsquo;re looking for first, in a sentence or two, so we know what to pick for you.</p>
+    <a class="button-primary" href="{% url 'profiles:edit' %}">Tell us what you&rsquo;re looking for</a>
   </div>
 {% elif no_jobs %}
   <div class="empty-card" id="no-jobs">

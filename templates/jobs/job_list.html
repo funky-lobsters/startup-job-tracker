@@ -23,7 +23,7 @@
 
     <div class="list-head">
       <h1>Startup jobs</h1>
-      <p class="list-count">{{ jobs|length }} open role{{ jobs|length|pluralize }}{% if filters_active %} {{ jobs|length|pluralize:"matches,match" }} your filters{% endif %} · Newest first</p>
+      <p class="list-count">{{ jobs|length }} open role{{ jobs|length|pluralize }}{% if filters_active %} {{ jobs|length|pluralize:"matches,match" }} your filters{% endif %} · {% if view == "for-you" %}Best matches first{% else %}Newest first{% endif %}</p>
     </div>
 
     {% comment %}
@@ -32,6 +32,7 @@
       picked; a tiny script re-submits the form when one is clicked (without JavaScript, the Search button does it).
     {% endcomment %}
     <form method="get" action="{% url 'jobs:list' %}" id="job-filters" class="filter-panel">
+      {% if view == "all" and personalised %}<input type="hidden" name="view" value="all">{% endif %}
       <div class="filter-search-row">
         <label class="filter-search">
           {% icon "search" %}
@@ -98,15 +99,27 @@
       })();
     </script>
 
+    {% if personalised %}
+      {# AI-personalised board: "For you" (matches first) or every job. Keeps the search and filters. #}
+      <nav class="view-tabs" aria-label="Which jobs">
+        <a href="?{% for key, value in request.GET.lists %}{% if key != 'view' %}{% for v in value %}{{ key }}={{ v|urlencode }}&amp;{% endfor %}{% endif %}{% endfor %}"{% if view == "for-you" %} aria-current="page"{% endif %}>For you <span>{{ match_count }} match{{ match_count|pluralize:"es" }}</span></a>
+        <a href="?{% for key, value in request.GET.lists %}{% if key != 'view' %}{% for v in value %}{{ key }}={{ v|urlencode }}&amp;{% endfor %}{% endif %}{% endfor %}view=all"{% if view == "all" %} aria-current="page"{% endif %}>All jobs</a>
+        <a class="view-tabs-edit" href="{% url 'profiles:edit' %}">{% icon "edit" 14 %} My search</a>
+      </nav>
+    {% elif user.is_authenticated %}
+      <p class="personalise-hint">{% icon "search" 16 %} <a class="link-accent" href="{% url 'profiles:edit' %}">Tell us what you&rsquo;re looking for</a> in a sentence, and we&rsquo;ll put the jobs that fit you first.</p>
+    {% endif %}
+
     {% if jobs %}
       <div class="job-rows">
-        {% for job in jobs %}
+        {% for job, reasons in rows %}
           <article class="job job-row">
             <div class="job-row-logo tinted" style="--tint: {{ job.company.tint }}">
               {% include "includes/logo.html" with company=job.company size=44 %}
             </div>
             <div class="job-row-main">
               <h2 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h2>
+              {% if reasons %}<p class="match-line">{% icon "check" 14 %} Matches you: {{ reasons|join:" · " }}</p>{% endif %}
               <p class="job-row-company">
                 <a class="company-link" href="{% url 'jobs:company_detail' job.company.pk %}">{{ job.company.name }}</a>{% if job.company.description %} · {{ job.company.description }}{% endif %}
                 <span class="job-row-date-inline"> · {{ job.posted_date|posted_ago }}</span>
