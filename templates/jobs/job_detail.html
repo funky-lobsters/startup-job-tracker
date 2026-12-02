@@ -4,8 +4,10 @@
 {% block title %}{{ job.title }} at {{ job.company.name }} · Prospect{% endblock %}
 
 {% comment %}
-  Job page, redesigned from the mood board: Wellfound's job page (Bemnet: "easier to see the main details") with
-  Save and Apply at the top right, a grid of key facts, then the company and more jobs (here and similar ones).
+  Job page, "At a glance" (Bemnet, Dec 2): decide in 30 seconds whether to apply, without missing anything.
+  Header with Save and Apply (Wellfound), a row of key facts (where, how, type of contract, pay), then the AI's short
+  summary in fixed sections (jobs/glance.py) and the company's full description folded underneath, one click away.
+  Jobs without a description (demo / hand-made) show a short "About the job" instead.
   On phones and tablets Save and Apply also sit in a bar fixed above the tab bar.
 {% endcomment %}
 
@@ -36,20 +38,52 @@
     {% endif %}
 
     <dl class="fact-grid" aria-label="Key facts">
-      <div><dt>Role</dt><dd>{{ job.get_role_type_display }}</dd></div>
       <div><dt>Location</dt><dd>{{ job.location|default:"Not listed" }}</dd></div>
-      <div><dt>Company stage</dt><dd>{{ job.company.get_stage_display|default:"Not listed" }}</dd></div>
-      <div><dt>Industry</dt><dd>{{ job.company.get_industry_display|default:"Not listed" }}</dd></div>
+      <div><dt>Work type</dt><dd>{{ job.workplace_type|default:"Not listed" }}</dd></div>
+      <div><dt>Employment</dt><dd>{{ job.employment_type|default:"Not listed" }}</dd></div>
+      <div class="fact-pay"><dt>Pay</dt><dd>{{ job.compensation|default:"Not listed" }}</dd></div>
     </dl>
+    <div class="tags job-tags-row">
+      <span class="tag">{{ job.get_role_type_display }}</span>
+      {% if job.department and job.department|lower != job.get_role_type_display|lower %}<span class="tag">{{ job.department }}</span>{% endif %}
+      {% if job.company.industry %}<span class="tag tag-industry">{{ job.company.get_industry_display }}</span>{% endif %}
+      {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
+    </div>
 
     <div class="two-col">
       <div class="two-col-main">
-        <section class="job-about">
-          <h2>About the job</h2>
-          <p>{{ job.company.name }} is hiring a <strong>{{ job.title }}</strong> in {{ job.location|default:"a location they haven't listed" }}.
-            {% if job.is_open %}The full description, requirements and application form are on {{ job.company.name }}&rsquo;s own careers site:
-            use <strong>Apply now</strong>. Save it first, so you can track it once you&rsquo;ve applied.{% endif %}</p>
-        </section>
+        {% if job.description %}
+          {% include "jobs/_glance.html" %}
+          <details class="full-description"{% if not glance %} open{% endif %}>
+            <summary>Read the full description <span>from {{ job.company.name }}</span></summary>
+            <div class="description-body">{{ job.description|clean_description }}</div>
+          </details>
+          {% csrf_token %}
+          <script>
+            // First visit to this job: ask for the AI summary in the background, then show it (the page never waits).
+            (function () {
+              var box = document.getElementById("glance");
+              if (!box || !box.dataset.glanceUrl) return;
+              var body = new FormData();
+              body.append("csrfmiddlewaretoken", document.querySelector("input[name=csrfmiddlewaretoken]").value);
+              fetch(box.dataset.glanceUrl, { method: "POST", body: body, credentials: "same-origin" })
+                .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+                .then(function (html) {
+                  box.outerHTML = html;
+                  var details = document.querySelector(".full-description");
+                  if (details && document.querySelector(".glance-grid")) details.removeAttribute("open");
+                })
+                .catch(function () { box.querySelector(".glance-wait").textContent = "We couldn\u2019t summarise this job right now. The full description is below."; });
+            })();
+          </script>
+        {% else %}
+          <section class="job-about">
+            <h2>About the job</h2>
+            <p>{{ job.company.name }} is hiring a <strong>{{ job.title }}</strong> in {{ job.location|default:"a location they haven't listed" }}.
+              {% if job.is_open %}The full description, requirements and application form are on {{ job.company.name }}&rsquo;s own careers site:
+              use <strong>Apply now</strong>. Save it first, so you can track it once you&rsquo;ve applied.{% endif %}</p>
+          </section>
+        {% endif %}
 
         {% if similar %}
           <section class="more-jobs" aria-labelledby="similar-jobs">

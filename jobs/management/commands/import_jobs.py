@@ -140,6 +140,11 @@ class Command(BaseCommand):
                 "posted_date": posting.posted_date,
                 "source": provider,
                 "is_open": True,
+                "department": posting.department[:200],
+                "description": posting.description,
+                "employment_type": posting.employment_type[:50],
+                "workplace_type": posting.workplace_type[:30],
+                "compensation": posting.compensation[:300],
             }
             if job is None:
                 Job.objects.create(company=company, apply_url=posting.apply_url, last_seen_at=now, **fields)

@@ -1,8 +1,12 @@
 from django.db.models import Case, Count, Q, When
 from django.shortcuts import get_object_or_404, render
+from django.views.decorators.http import require_POST
+
+from recommendations.ai import AIError
 
 from tracker.models import SavedJob
 
+from . import glance as at_a_glance
 from .models import Company, Job
 
 
@@ -95,6 +99,10 @@ def job_detail(request, pk):
         "banner_meta": banner_meta,
         "more_here": more_here,
         "similar": similar,
+        # "At a glance" (AI summary of the description): shown if up to date; otherwise the page asks for one in
+        # the background (job_glance below) and shows the full description meanwhile.
+        "glance": job.glance if at_a_glance.glance_is_current(job) else None,
+        "needs_glance": at_a_glance.needs_glance(job),
         "saved_job_ids": saved_job_ids(request.user),
     })
 
@@ -137,3 +145,20 @@ def company_detail(request, pk):
         "hiring_for": hiring_for,
         "saved_job_ids": saved_job_ids(request.user),  # for each row's Save button (#78)
     })
+
+
+@require_POST
+def job_glance(request, pk):
+    """Make (or reuse) the job's "At a glance" summary and return it as a piece of the page.
+
+    The job page calls this in the background on a job's first visit, so the page itself never waits for the AI.
+    One summary per job, saved, so the AI is called at most once per job (again only if its description changes).
+    """
+    job = get_object_or_404(Job.objects.select_related("company"), pk=pk)
+    glance, ai_error = (job.glance if at_a_glance.glance_is_current(job) else None), False
+    if glance is None and job.description:
+        try:
+            glance = at_a_glance.make_glance(job)
+        except AIError:
+            ai_error = True
+    return render(request, "jobs/_glance.html", {"job": job, "glance": glance, "ai_error": ai_error})

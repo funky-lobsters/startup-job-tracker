@@ -120,6 +120,19 @@ class Job(models.Model):
     is_open = models.BooleanField(default=True, db_index=True)
     last_seen_at = models.DateTimeField(null=True, blank=True, help_text="Last time the import saw it on the careers page.")
 
+    # Details from the job board ("At a glance" job page). Blank for demo / hand-made jobs.
+    description = models.TextField(blank=True, help_text="Safe HTML (see jobs/html_clean.py): paragraphs, headings, lists.")
+    department = models.CharField(max_length=200, blank=True)
+    employment_type = models.CharField(max_length=50, blank=True)   # "Full time", "Internship", …
+    workplace_type = models.CharField(max_length=30, blank=True)    # "Remote", "Hybrid", "On-site"
+    compensation = models.CharField(max_length=300, blank=True)     # as the company writes it, e.g. "$160K – $190K • Offers Equity"
+
+    # The AI's "At a glance" summary of the description (jobs/glance.py), and a fingerprint of the text it was made
+    # from: when the description changes, the fingerprint no longer matches and a new summary is made.
+    glance = models.JSONField(null=True, blank=True)
+    glance_fingerprint = models.CharField(max_length=64, blank=True)
+    glance_at = models.DateTimeField(null=True, blank=True)
+
     objects = JobQuerySet.as_manager()
 
     class Meta:

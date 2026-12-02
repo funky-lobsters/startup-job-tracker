@@ -18,10 +18,11 @@ from datetime import date, datetime, timezone
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+from .html_clean import clean_html
 from .models import Job
 
 TIMEOUT_SECONDS = 20
-MAX_RESPONSE_BYTES = 10_000_000  # a very large board is ~5 MB; refuse anything bigger
+MAX_RESPONSE_BYTES = 25_000_000  # with descriptions a very large board is ~15 MB; refuse anything bigger
 
 # Careers page host -> provider. The board name is the first part of the path.
 HOSTS = {
@@ -31,9 +32,10 @@ HOSTS = {
     "jobs.ashbyhq.com": Job.Source.ASHBY,
 }
 FEED_URLS = {
-    Job.Source.GREENHOUSE: "https://boards-api.greenhouse.io/v1/boards/{board}/jobs",
+    # content=true / includeCompensation=true: also send each job's description (and Ashby's pay range).
+    Job.Source.GREENHOUSE: "https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true",
     Job.Source.LEVER: "https://api.lever.co/v0/postings/{board}?mode=json",
-    Job.Source.ASHBY: "https://api.ashbyhq.com/posting-api/job-board/{board}",
+    Job.Source.ASHBY: "https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true",
 }
 BOARD_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
@@ -49,6 +51,10 @@ class Posting:
     apply_url: str
     posted_date: date
     department: str = ""
+    description: str = ""       # safe HTML (jobs/html_clean.py)
+    employment_type: str = ""   # "Full time", "Part time", "Internship", "Contract"
+    workplace_type: str = ""    # "Remote", "Hybrid", "On-site"
+    compensation: str = ""      # as the company writes it
 
 
 def parse_careers_url(url):
@@ -105,6 +111,8 @@ def _greenhouse(item):
         apply_url=item.get("absolute_url"),
         posted=_parse_date(item.get("first_published") or item.get("updated_at")),
         department=", ".join(d.get("name", "") for d in item.get("departments") or []),
+        description=clean_html(item.get("content")),
+        workplace_type=_workplace_from_text((item.get("location") or {}).get("name")),
     )
 
 
@@ -118,6 +126,10 @@ def _lever(item):
         apply_url=item.get("hostedUrl"),
         posted=posted,
         department=categories.get("department") or categories.get("team") or "",
+        description=clean_html(_lever_description(item)),
+        employment_type=_employment(categories.get("commitment")),
+        workplace_type=_workplace(item.get("workplaceType")) or _workplace_from_text(categories.get("location")),
+        compensation=_lever_pay(item.get("salaryRange")) or _text(item.get("salaryDescriptionPlain")),
     )
 
 
@@ -131,10 +143,67 @@ def _ashby(item):
         apply_url=item.get("jobUrl"),
         posted=_parse_date(item.get("publishedAt")),
         department=item.get("department") or item.get("team") or "",
+        description=clean_html(item.get("descriptionHtml") or item.get("descriptionPlain")),
+        employment_type=_employment(item.get("employmentType")),
+        workplace_type=_workplace(item.get("workplaceType")) or ("Remote" if item.get("isRemote") else ""),
+        compensation=_text((item.get("compensation") or {}).get("compensationTierSummary")
+                           or (item.get("compensation") or {}).get("scrapeableCompensationSalarySummary")),
     )
 
 
-def _posting(title, location, apply_url, posted, department):
+def _text(value, limit=300):
+    return " ".join(str(value or "").split())[:limit] if isinstance(value, (str, int, float)) else ""
+
+
+EMPLOYMENT = {"fulltime": "Full time", "full time": "Full time", "parttime": "Part time", "part time": "Part time",
+              "intern": "Internship", "internship": "Internship", "contract": "Contract", "contractor": "Contract",
+              "temporary": "Temporary", "temp": "Temporary"}
+
+
+def _employment(value):
+    """'FullTime', 'Full-time', 'full time' -> 'Full time'. Unknown values are kept as written (short)."""
+    text = _text(value, 50)
+    key = text.lower().replace("-", " ").replace("_", " ")
+    return EMPLOYMENT.get(key) or EMPLOYMENT.get(key.replace(" ", "")) or text
+
+
+def _workplace(value):
+    key = _text(value, 30).lower().replace("-", "").replace("_", "").replace(" ", "")
+    return {"remote": "Remote", "hybrid": "Hybrid", "onsite": "On-site", "inoffice": "On-site"}.get(key, "")
+
+
+def _workplace_from_text(location):
+    text = _text(location).lower()
+    return "Remote" if "remote" in text else "Hybrid" if "hybrid" in text else ""
+
+
+def _lever_description(item):
+    """Lever splits a description into an intro, titled lists ("What you'll do") and a closing part."""
+    parts = [str(item.get("description") or "")]
+    for block in item.get("lists") or []:
+        if isinstance(block, dict):
+            parts.append(f"<h3>{_text(block.get('text'), 200)}</h3><ul>{block.get('content') or ''}</ul>")
+    parts.append(str(item.get("additional") or ""))
+    return "".join(parts)
+
+
+def _lever_pay(salary):
+    """{'min': 120000, 'max': 150000, 'currency': 'USD', 'interval': 'per-year-salary'} -> '$120K – $150K a year'."""
+    if not isinstance(salary, dict) or not isinstance(salary.get("min"), (int, float)):
+        return ""
+    symbol = {"USD": "$", "GBP": "£", "EUR": "€", "CAD": "CA$"}.get(salary.get("currency"), "")
+    code = "" if symbol else f" {_text(salary.get('currency'), 3)}"
+    def money(n):
+        return f"{symbol}{n / 1000:.0f}K{code}" if n >= 1000 else f"{symbol}{n:g}{code}"
+    high = salary.get("max") if isinstance(salary.get("max"), (int, float)) else None
+    amount = money(salary["min"]) + (f" – {money(high)}" if high and high != salary["min"] else "")
+    interval = str(salary.get("interval") or "")
+    per = " a year" if "year" in interval else " an hour" if "hour" in interval else " a month" if "month" in interval else ""
+    return amount + per
+
+
+def _posting(title, location, apply_url, posted, department, description="", employment_type="", workplace_type="",
+             compensation=""):
     title = " ".join((title or "").split())
     apply_url = (apply_url or "").strip()
     if not title or not apply_url.startswith(("https://", "http://")) or len(apply_url) > 500:
@@ -145,6 +214,10 @@ def _posting(title, location, apply_url, posted, department):
         apply_url=apply_url,
         posted_date=posted or date.today(),
         department=department or "",
+        description=description or "",
+        employment_type=employment_type or "",
+        workplace_type=workplace_type or "",
+        compensation=compensation or "",
     )
 
 

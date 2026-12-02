@@ -1222,3 +1222,42 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
   .head-actions { display: none; }                     /* phones/tablets: Save and Apply live in the bottom bar */
   .job-page .facts-card { order: 0; }                  /* job page: the job first, then the company */
 }
+
+/* ---- 16. Job page "At a glance" (Bemnet, Dec 2): decide in 30 seconds, full description one click away ---------- */
+.job-tags-row { margin: -16px 0 28px; }
+.fact-pay dd { font-size: 15px; line-height: 1.35; }
+.glance { margin: 0 0 20px; padding: 22px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); background: var(--p-white); }
+.glance-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 14px; }
+.glance-head h2 { margin: 0; font-size: 24px; line-height: 1.1; letter-spacing: -0.03em; }
+.glance-badge { font-size: 12px; font-weight: 600; color: var(--p-blue); background: #E8EEF6; padding: 3px 8px; border-radius: 99px; }
+.glance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.glance-block { padding: 14px 16px; border-radius: var(--p-radius); background: var(--p-well); }
+.glance-wide { grid-column: 1 / -1; }
+.glance-block h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--p-grey); }
+.glance-block ul { margin: 0; padding-left: 18px; }
+.glance-block li { margin: 0 0 4px; font-size: 15px; line-height: 1.45; list-style: disc; }
+.glance-block p { margin: 0; font-size: 15px; line-height: 1.45; }
+.glance-checks, .glance-plus { padding-left: 0 !important; }
+.glance-checks li, .glance-plus li { list-style: none; padding-left: 22px; position: relative; }
+.glance-checks li::before { content: "✓"; position: absolute; left: 0; color: var(--p-green); font-weight: 700; }
+.glance-plus li::before { content: "+"; position: absolute; left: 2px; color: var(--p-grey); font-weight: 700; }
+.glance-wait, .glance-note { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--p-grey); font-size: 15px; }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--p-border-strong); border-top-color: var(--p-blue); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.full-description { margin: 0 0 8px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); padding: 0; }
+.full-description > summary { padding: 16px 20px; font-weight: 600; cursor: pointer; list-style-position: inside; }
+.full-description > summary span { font-weight: 400; color: var(--p-grey); }
+.full-description[open] > summary { border-bottom: 1px solid var(--p-border); }
+.description-body { padding: 8px 22px 20px; font-size: 16px; line-height: 1.65; color: var(--p-body); max-width: 72ch; }
+.description-body h3 { margin: 22px 0 8px; font-size: 18px; letter-spacing: -0.01em; }
+.description-body h4 { margin: 18px 0 6px; font-size: 16px; }
+.description-body ul, .description-body ol { padding-left: 20px; }
+.description-body li { list-style: disc; margin-bottom: 4px; }
+.description-body ol li { list-style: decimal; }
+@media (max-width: 640px) {
+  .glance { padding: 16px; }
+  .glance-grid { grid-template-columns: minmax(0, 1fr); }
+  .description-body { padding: 4px 16px 16px; font-size: 15px; }
+  .job-tags-row { margin-top: -12px; }
+}
+.full-description + .more-jobs .section-title, .full-description ~ .more-jobs .section-title { margin-top: 36px; }

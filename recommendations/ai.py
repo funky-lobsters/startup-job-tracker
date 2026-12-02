@@ -98,15 +98,18 @@ def fingerprint(messages):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def call_openrouter(messages):
-    """Send the messages to OpenRouter and return the model's reply text. Raises AIError on any failure."""
+def call_openrouter(messages, schema=None):
+    """Send the messages to OpenRouter and return the model's reply text. Raises AIError on any failure.
+
+    `schema` is the JSON shape the reply must follow (structured output); the recommendations' shape by default.
+    Also used by the job page's "At a glance" summary (jobs/glance.py)."""
     if not settings.OPENROUTER_API_KEY:
         raise AIError("OPENROUTER_API_KEY is not set")
 
     payload = {
         "model": settings.OPENROUTER_MODEL,
         "messages": messages,
-        "response_format": {"type": "json_schema", "json_schema": RESPONSE_SCHEMA},
+        "response_format": {"type": "json_schema", "json_schema": schema or RESPONSE_SCHEMA},
         "temperature": 0.2,
     }
     request = urllib.request.Request(

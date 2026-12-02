@@ -56,3 +56,13 @@ def icon(name, size=20, filled=False):
         ICONS[name],
         "currentColor" if filled else "none",
     )
+
+
+@register.filter
+def clean_description(value):
+    """A job description as safe HTML: cleaned again on the way out (jobs/html_clean.py), whatever is stored."""
+    from django.utils.safestring import mark_safe
+
+    from jobs.html_clean import clean_html
+
+    return mark_safe(clean_html(value))

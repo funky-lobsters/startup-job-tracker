@@ -710,8 +710,9 @@ class JobPageDesignTests(TestCase):
     def test_title_key_facts_posted_and_about_the_job(self):
         html = self.client.get(self.url).content.decode()
         self.assertIn("<h1>Chief of Staff</h1>", html)
-        for label, value in [("Role", "Strategy"), ("Location", "New York, NY"), ("Company stage", "Series B+")]:
-            self.assertIn(f"<dt>{label}</dt><dd>{value}</dd>", html)
+        self.assertIn("<dt>Location</dt><dd>New York, NY</dd>", html)
+        for tag in ["Strategy", "Series B+"]:
+            self.assertIn(f'<span class="tag">{tag}</span>', html)
         self.assertIn("Posted <time", html)
         self.assertIn("<h2>About the job</h2>", html)
 

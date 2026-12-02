@@ -1,0 +1,50 @@
+{% comment %}
+  The "At a glance" box: the AI's short summary of the job description (jobs/glance.py).
+  Shown in the job page, and sent on its own by /jobs/<id>/glance/ when the page asks for it in the background.
+  Needs: job, glance (dict or None), ai_error, needs_glance.
+{% endcomment %}<section class="glance" id="glance" aria-labelledby="glance-title"
+  {% if needs_glance and not glance %}data-glance-url="{% url 'jobs:glance' job.pk %}"{% endif %}>
+  <header class="glance-head">
+    <h2 id="glance-title">At a glance</h2>
+    {% if glance %}<span class="glance-badge">AI summary of the posting</span>{% endif %}
+  </header>
+
+  {% if glance %}
+    <div class="glance-grid">
+      {% if glance.what_youll_do %}
+        <div class="glance-block glance-wide">
+          <h3>What you&rsquo;ll do</h3>
+          <ul>{% for item in glance.what_youll_do %}<li>{{ item }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+      {% if glance.must_haves %}
+        <div class="glance-block">
+          <h3>Must-haves</h3>
+          <ul class="glance-checks">{% for item in glance.must_haves %}<li>{{ item }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+      {% if glance.nice_to_haves %}
+        <div class="glance-block">
+          <h3>Nice to have</h3>
+          <ul class="glance-plus">{% for item in glance.nice_to_haves %}<li>{{ item }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+      {% if glance.pay_and_perks %}
+        <div class="glance-block">
+          <h3>Pay &amp; perks</h3>
+          <p>{{ glance.pay_and_perks }}</p>
+        </div>
+      {% endif %}
+      {% if glance.good_fit_if %}
+        <div class="glance-block">
+          <h3>Good fit if&hellip;</h3>
+          <p>{{ glance.good_fit_if }}</p>
+        </div>
+      {% endif %}
+    </div>
+  {% elif needs_glance %}
+    <p class="glance-wait" role="status"><span class="spinner" aria-hidden="true"></span> Summarising this job&hellip; it takes a few seconds. The full description is below.</p>
+  {% elif ai_error %}
+    <p class="glance-note" role="status">We couldn&rsquo;t summarise this job right now. The full description is below.</p>
+  {% endif %}
+</section>

@@ -290,3 +290,17 @@ and optional `OPENROUTER_MODEL` (default `openai/gpt-4o-mini`). Render's own hos
 ## How we work
 
 Branch per story → PR with `Closes #<issue>` → automatic checks go green → a separate agent reviews it (`/review-pr`) and you say yes → merge → staging redeploys. See [CLAUDE.md](CLAUDE.md).
+
+## Job page "At a glance" (AI summaries)
+
+`python manage.py import_jobs` now also saves each job's description, employment type, work type, department and pay.
+Job pages summarise the description with the AI into short sections (What you'll do, Must-haves, Nice to have,
+Pay & perks, Good fit if…). A page makes its own summary in the background on the first visit; to fill them in ahead
+of time (e.g. after an import) run:
+
+```bash
+python manage.py summarize_jobs --limit 50   # at most 50 jobs per run; each job costs one small AI call, once
+```
+
+Summaries are saved and only redone when a job's description (or the AI model) changes. Descriptions are cleaned
+before they are shown (`jobs/html_clean.py`): only paragraphs, headings, lists, bold and italic survive.
