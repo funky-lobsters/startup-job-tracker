@@ -1,40 +1,80 @@
 {% extends "base.html" %}
+{% load prospect %}
 
 {% block title %}Companies · Prospect{% endblock %}
 
 {% comment %}
-  Companies (issue #78): one card per company, logo on a block in its house colour, then name, one line of what it
-  does, stage and open jobs. The whole card opens the company page.
+  Companies, redesigned from the mood board: YC's company directory (Benjamin: "logo and a few details, not cluttered")
+  and Levels.fyi's split by industry (Bemnet). A search box and Industry chips on top, then one white panel with a row
+  per company: logo, name and city, one line of what it does, industry and stage tags, and its open jobs.
 {% endcomment %}
 
 {% block content %}
-  <div class="page-head">
-    <h1>Companies</h1>
-    <p class="page-sub">{{ companies|length }} compan{{ companies|length|pluralize:"y,ies" }}, A to Z.</p>
+  <div class="page-head page-head-split">
+    <div>
+      <h1>Companies</h1>
+      <p class="page-sub">{{ total }} startup{{ total|pluralize }} and funds hiring on Prospect, A to Z.</p>
+    </div>
   </div>
 
+  <form method="get" action="{% url 'jobs:company_list' %}" id="company-filters" class="filter-panel">
+    <div class="filter-search-row">
+      <label class="filter-search">
+        {% icon "search" %}
+        <span class="visually-hidden">Search companies</span>
+        <input type="search" name="q" value="{{ selected.q }}" placeholder="Search companies, what they do or cities" autocomplete="off">
+      </label>
+      <button type="submit">Search</button>
+    </div>
+    {% if industry_choices %}
+      <fieldset class="filter-group filter-industry">
+        <legend class="filter-label">Industry</legend>
+        {% for value, label in industry_choices %}
+          <label class="chip chip-check"><input type="checkbox" name="industry" value="{{ value }}"{% if value in selected.industries %} checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+        {% if filters_active %}<a href="{% url 'jobs:company_list' %}" id="clear-filters" class="filter-clear">Clear</a>{% endif %}
+      </fieldset>
+    {% endif %}
+  </form>
+  <script>
+    // Ticking an industry applies it at once (without JavaScript, the Search button does it).
+    document.getElementById("company-filters").addEventListener("change", function (event) {
+      if (event.target.name === "industry") event.currentTarget.requestSubmit();
+    });
+  </script>
+
   {% if companies %}
-    <div class="company-grid">
+    {% if filters_active %}<p class="list-count result-count">{{ companies|length }} compan{{ companies|length|pluralize:"y,ies" }} match{{ companies|length|pluralize:"es," }}</p>{% endif %}
+    <div class="directory">
       {% for company in companies %}
-        <article class="company company-card">
-          <div class="company-card-logo tinted" style="--tint: {{ company.tint }}">
+        <article class="company company-card directory-row">
+          <div class="company-card-logo tinted directory-logo" style="--tint: {{ company.tint }}">
             {% include "includes/logo.html" with company=company size=52 %}
           </div>
-          <div class="company-card-body">
-            <h2 class="company-card-name"><a href="{% url 'jobs:company_detail' company.pk %}">{{ company.name }}</a></h2>
+          <div class="directory-main">
+            <h2 class="company-card-name"><a href="{% url 'jobs:company_detail' company.pk %}">{{ company.name }}</a>
+              {% if company.location %}<span class="directory-city">{{ company.location }}</span>{% endif %}</h2>
             {% if company.description %}<p class="company-card-text">{{ company.description|truncatechars:120 }}</p>{% endif %}
-            <p class="company-card-meta">
-              {{ company.get_stage_display|default:"Stage not listed" }} ·
-              <span{% if company.job_count %} class="open-count"{% endif %}>{{ company.job_count }} open job{{ company.job_count|pluralize }}</span>
-            </p>
+            <div class="tags">
+              {% if company.industry %}<span class="tag tag-industry">{{ company.get_industry_display }}</span>{% endif %}
+              <span class="tag">{{ company.get_stage_display|default:"Stage not listed" }}</span>
+            </div>
           </div>
+          <p class="company-card-meta directory-jobs">
+            <span{% if company.job_count %} class="open-count"{% endif %}>{{ company.job_count }} open job{{ company.job_count|pluralize }}</span>
+            {% icon "chevron" 18 %}
+          </p>
         </article>
       {% endfor %}
     </div>
   {% else %}
     <div class="empty-card">
-      <p id="empty-state">No companies yet. They appear here as soon as their jobs are imported.
-        Meanwhile, <a class="link-accent" href="{% url 'jobs:list' %}">browse all jobs</a>.</p>
+      {% if filters_active %}
+        <p id="empty-state">No companies match. <a class="link-accent" href="{% url 'jobs:company_list' %}">See all companies</a></p>
+      {% else %}
+        <p id="empty-state">No companies yet. They appear here as soon as their jobs are imported.
+          Meanwhile, <a class="link-accent" href="{% url 'jobs:list' %}">browse all jobs</a>.</p>
+      {% endif %}
     </div>
   {% endif %}
 {% endblock %}

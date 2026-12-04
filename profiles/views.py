@@ -22,4 +22,12 @@ def edit_profile(request):
             return redirect("profiles:edit")
     else:
         form = ProfileForm(instance=profile)
-    return render(request, "profiles/edit.html", {"form": form})
+    # The banner's progress line: how many of the 5 parts are filled in (the saved profile, not unsaved typing).
+    parts = [profile.background, profile.skills, profile.preferred_role_types, profile.preferred_locations,
+             profile.preferred_stages]
+    skills = [s.strip() for s in (profile.skills or "").replace("\n", ",").split(",") if s.strip()]
+    return render(request, "profiles/edit.html", {
+        "form": form,
+        "filled": sum(1 for part in parts if part),
+        "skills_list": skills[:12],
+    })

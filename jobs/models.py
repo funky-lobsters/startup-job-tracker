@@ -17,9 +17,23 @@ class Company(models.Model):
         SERIES_A = "series_a", "Series A"
         SERIES_B_PLUS = "series_b_plus", "Series B+"
 
+    class Industry(models.TextChoices):
+        """What the company works on. Shown as a filter on /jobs/ and /companies/ and as a tag."""
+        FINTECH = "fintech", "Fintech"
+        AI_DATA = "ai_data", "AI & data"
+        SOFTWARE = "software", "B2B software"
+        CLIMATE = "climate", "Climate"
+        HEALTH = "health", "Health"
+        COMMERCE = "commerce", "Commerce"
+        MOBILITY = "mobility", "Mobility & robotics"
+        EDUCATION = "education", "Education"
+        INVESTING = "investing", "VC & investing"
+        OTHER = "other", "Other"
+
     name = models.CharField(max_length=200, unique=True)
     website = models.URLField(blank=True)
     stage = models.CharField(max_length=20, choices=Stage.choices, blank=True)
+    industry = models.CharField(max_length=20, choices=Industry.choices, blank=True)
     location = models.CharField(max_length=200, blank=True)
     description = models.TextField(blank=True)
     # Public job board (Greenhouse, Lever or Ashby) that `manage.py import_jobs` reads, e.g. https://jobs.ashbyhq.com/linear

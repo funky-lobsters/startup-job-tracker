@@ -4,55 +4,72 @@
 {% block title %}{{ company.name }} · Prospect{% endblock %}
 
 {% comment %}
-  Company page (issue #78): the same house-colour banner as the job page (#77), then its open jobs as rows.
+  Company page, redesigned from the mood board: YC's company pages (Bemnet's Sorce screenshot: name, tags, description,
+  a facts box on the right) and Benjamin's YC directory. A clean header with the logo, then two columns: open jobs on
+  the left, a facts card on the right (on phones the card comes first).
 {% endcomment %}
 
 {% block content %}
   <article class="company-page">
-    <header class="job-banner tinted" style="--tint: {{ company.tint }}">
-      <div class="job-banner-top">
-        <a class="banner-link" href="{% url 'jobs:company_list' %}">&larr; All companies</a>
-        {% if company.website %}
-          <a class="banner-link" href="{{ company.website }}" target="_blank" rel="noopener noreferrer">{{ company.domain }} {% icon "out" 16 %}<span class="visually-hidden"> (company website, opens in a new tab)</span></a>
-        {% endif %}
+    <p class="back-link"><a href="{% url 'jobs:company_list' %}">&larr; All companies</a></p>
+
+    <header class="profile-head">
+      <div class="profile-head-logo tinted" style="--tint: {{ company.tint }}">
+        {% include "includes/logo.html" with company=company size=64 %}
       </div>
-      <div class="job-banner-company">
-        {% include "includes/logo.html" with company=company size=104 %}
-        <div>
-          <h1>{{ company.name }}</h1>
-          {% if company.description %}<p class="banner-meta">{{ company.description|linebreaksbr }}</p>{% endif %}
+      <div class="profile-head-text">
+        <h1>{{ company.name }}</h1>
+        {% if company.description %}<p class="profile-head-lede">{{ company.description }}</p>{% endif %}
+        <div class="tags">
+          {% if company.industry %}<span class="tag tag-industry">{{ company.get_industry_display }}</span>{% endif %}
+          {% if company.stage %}<span class="tag">{{ company.get_stage_display }}</span>{% endif %}
+          {% if company.location %}<span class="tag">{{ company.location }}</span>{% endif %}
         </div>
       </div>
+      {% if company.website %}
+        <a class="button-outline profile-head-action" href="{{ company.website }}" target="_blank" rel="noopener noreferrer">Website {% icon "out" 16 %}<span class="visually-hidden"> (opens in a new tab)</span></a>
+      {% endif %}
     </header>
 
-    <dl class="company-facts">
-      <div><dt>Stage</dt><dd>{{ company.get_stage_display|default:"Not listed" }}</dd></div>
-      <div><dt>Location</dt><dd>{{ company.location|default:"Not listed" }}</dd></div>
-      <div><dt>Website</dt><dd>{% if company.website %}<a class="link-accent" href="{{ company.website }}" target="_blank" rel="noopener noreferrer">{{ company.domain }}</a>{% else %}Not listed{% endif %}</dd></div>
-    </dl>
+    <div class="two-col">
+      <section class="two-col-main" aria-labelledby="open-jobs">
+        <h2 class="section-title" id="open-jobs">Open jobs ({{ jobs|length }})</h2>
+        {% if jobs %}
+          <div class="job-rows">
+            {% for job in jobs %}
+              <article class="job job-row job-row-compact">
+                <div class="job-row-main">
+                  <h3 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h3>
+                  <p class="job-row-company">{{ job.get_role_type_display }} · {{ job.location }}
+                    <span class="job-row-date-inline"> · {{ job.posted_date|posted_ago }}</span></p>
+                </div>
+                <time class="job-row-date" datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time>
+                {% include "includes/save_button.html" with job=job %}
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-card">
+            <p id="no-jobs">No open jobs at {{ company.name }} right now. <a class="link-accent" href="{% url 'jobs:list' %}">See jobs at other startups</a></p>
+          </div>
+        {% endif %}
+      </section>
 
-    <h2 class="section-title">Open jobs ({{ jobs|length }})</h2>
-    {% if jobs %}
-      <div class="job-rows">
-        {% for job in jobs %}
-          <article class="job job-row job-row-compact">
-            <div class="job-row-logo tinted" style="--tint: {{ company.tint }}">
-              {% include "includes/logo.html" with company=company size=44 %}
-            </div>
-            <div class="job-row-main">
-              <h3 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h3>
-              <p class="job-row-company">{{ job.get_role_type_display }} · {{ job.location }}
-                <span class="job-row-date-inline"> · {{ job.posted_date|posted_ago }}</span></p>
-            </div>
-            <time class="job-row-date" datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time>
-            {% include "includes/save_button.html" with job=job %}
-          </article>
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="empty-card">
-        <p id="no-jobs">No open jobs at {{ company.name }} right now. <a class="link-accent" href="{% url 'jobs:list' %}">See jobs at other startups</a></p>
-      </div>
-    {% endif %}
+      <aside class="facts-card" aria-label="About {{ company.name }}">
+        <h2>About {{ company.name }}</h2>
+        <dl class="company-facts">
+          <div><dt>Industry</dt><dd>{{ company.get_industry_display|default:"Not listed" }}</dd></div>
+          <div><dt>Stage</dt><dd>{{ company.get_stage_display|default:"Not listed" }}</dd></div>
+          <div><dt>Location</dt><dd>{{ company.location|default:"Not listed" }}</dd></div>
+          <div><dt>Website</dt><dd>{% if company.website %}<a class="link-accent" href="{{ company.website }}" target="_blank" rel="noopener noreferrer">{{ company.domain }}</a>{% else %}Not listed{% endif %}</dd></div>
+        </dl>
+        {% if hiring_for %}
+          <h3>Hiring for</h3>
+          <ul class="hiring-for">
+            {% for label, count in hiring_for %}<li><span>{{ label }}</span><span class="open-count">{{ count }}</span></li>{% endfor %}
+          </ul>
+        {% endif %}
+      </aside>
+    </div>
   </article>
 {% endblock %}

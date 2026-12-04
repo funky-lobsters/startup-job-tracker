@@ -2,7 +2,8 @@
 
 The CSV needs a header row with these columns (any order, any capitalisation, extra columns are ignored):
   name, website      required
-  description, location, stage, careers_url   optional (careers_url: the Greenhouse / Lever / Ashby
+  description, location, stage, industry, careers_url   optional (industry: e.g. Fintech, Climate, AI & data;
+  see Company.Industry) (careers_url: the Greenhouse / Lever / Ashby
                                                job board that `import_jobs` reads)
 
 How each row is handled:
@@ -36,8 +37,8 @@ from jobs.models import Company
 Stage = Company.Stage
 
 REQUIRED_COLUMNS = ["name", "website"]
-OPTIONAL_COLUMNS = ["description", "location", "stage", "careers_url"]
-COPIED_FIELDS = ["name", "description", "location", "stage", "website", "careers_url"]
+OPTIONAL_COLUMNS = ["description", "location", "stage", "industry", "careers_url"]
+COPIED_FIELDS = ["name", "description", "location", "stage", "industry", "website", "careers_url"]
 
 
 def normalise_website(url):
@@ -77,6 +78,17 @@ def clean_website(url):
     except ValidationError:
         return None
     return url
+
+
+def parse_industry(value):
+    """Map an industry from the file ("Fintech", "ai & data", "climate") to an Industry code. "" if blank or unknown."""
+    text = re.sub(r"[\s_\-]+", " ", (value or "").strip().lower())
+    if not text:
+        return ""
+    for code, label in Company.Industry.choices:
+        if text in (code.replace("_", " "), label.lower()):
+            return code
+    return ""
 
 
 def parse_stage(value):
@@ -180,6 +192,11 @@ class Command(BaseCommand):
             if raw_stage and not stage:
                 notes.append(f"Note: row {row_number} ({name}): stage '{raw_stage}' not recognised, left blank.")
 
+            raw_industry = values.get("industry", "")
+            industry = parse_industry(raw_industry)
+            if raw_industry and not industry:
+                notes.append(f"Note: row {row_number} ({name}): industry '{raw_industry}' not recognised, left blank.")
+
             raw_careers = values.get("careers_url", "")
             careers_url = clean_website(raw_careers) if raw_careers else ""
             if careers_url is None:
@@ -204,6 +221,7 @@ class Command(BaseCommand):
                 "description": values.get("description", ""),
                 "location": values.get("location", ""),
                 "stage": stage,
+                "industry": industry,
                 "website": web_address,
                 "careers_url": careers_url,
             }

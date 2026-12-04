@@ -1057,3 +1057,168 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .auth-card .helptext, .auth-card .helptext li { font-size: 13px; line-height: 1.45; color: var(--p-grey); }
 .auth-card .helptext ul { margin: 4px 0 8px; padding-left: 18px; }
 @media (max-width: 640px) { .recommendation.pick-card .pick-logo { grid-row: 1 / span 2; } }
+
+/* ---- 15. Page redesign from the mood board (Bemnet, Dec 2) ------------------------------------------- */
+/* Companies = YC directory + Levels.fyi industries; company and job pages = YC/Sorce + Wellfound (key facts first,
+   facts box on the right); profile = Nishtha's candidate profile (cover banner, clear boxes); tracker = Notion board. */
+
+/* Shared */
+.page-head-split { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.page-head-split .button-outline { width: auto; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: 15px; }
+.back-link { margin: 0 0 16px; font-size: 14px; }
+.back-link a { color: var(--p-grey); text-decoration: none; }
+.back-link a:hover { color: var(--p-ink); text-decoration: underline; text-underline-offset: 3px; }
+.tag-industry { background: #E8EEF6; color: var(--p-blue); }
+.result-count { margin: 4px 0 10px; }
+
+/* Industry chips: their own row in the filter panel (jobs and companies), like Levels.fyi's split by industry. */
+fieldset.filter-industry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 4px; padding: 0 0 14px; border: 0; border-bottom: 1px solid var(--p-filter-divider); }
+#company-filters fieldset.filter-industry { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+fieldset.filter-industry > legend { float: left; margin-right: 6px; }
+#company-filters { margin-bottom: 20px; }
+
+/* Companies: one white panel, a row per company (YC directory). */
+.directory { border: 1px solid var(--p-border); border-radius: var(--p-radius-card); overflow: hidden; background: var(--p-white); }
+.directory-row.company-card {
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 16px 20px 16px 12px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--p-border);
+  transition: background-color var(--pico-transition);
+}
+.directory-row.company-card:last-child { border-bottom: 0; }
+.directory-row.company-card:hover { background: var(--p-well); }
+.directory-logo { background: none; }
+.directory-main { min-width: 0; }
+.directory-main .company-card-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.directory-city { font: 400 14px var(--p-font); letter-spacing: 0; color: var(--p-grey); }
+.directory-main .company-card-text { margin: 2px 0 8px; }
+.directory-main .tags { margin: 0; }
+.directory-jobs { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; }
+.directory-jobs .icon { color: var(--p-grey); }
+
+/* Company and job pages: a clean header (logo, name/title, tags) instead of the big colour banner. */
+.profile-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; margin: 0 0 28px; }
+.profile-head-logo { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 24px; }
+.profile-head h1 { margin: 0 0 6px; font-size: 44px; line-height: 1.02; letter-spacing: -0.045em; }
+.profile-head-lede { margin: 0 0 12px; font-size: 17px; line-height: 1.45; color: var(--p-body); }
+.profile-head .tags { margin: 0; }
+.profile-head-action, a.profile-head-action { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; font-size: 15px; }
+.job-head .company-name { margin: 0 0 6px; font: 600 16px var(--p-font); }
+.job-head .company-name a { color: var(--p-ink); text-decoration: none; }
+.job-head .company-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.company-oneliner { font-weight: 400; color: var(--p-grey); }
+.job-head .job-posted { margin: 0; }
+.job-actions.head-actions { position: static; flex-direction: row; align-items: center; gap: 10px; padding: 0; border: 0; }
+.head-actions .apply-button { width: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; }
+.head-actions .button-outline { width: auto; white-space: nowrap; margin: 0; }
+.head-actions .save-form { margin: 0; }
+.job-page:has(.job-head) { padding: 28px 32px 56px; }
+
+/* Key facts in a row of boxes (Wellfound). */
+.fact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0 0 32px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); overflow: hidden; }
+.fact-grid div { margin: 0; padding: 16px 18px; background: var(--p-well); border-right: 1px solid var(--p-border); }
+.fact-grid div:last-child { border-right: 0; }
+.fact-grid dt { margin: 0 0 4px; font: 500 13px var(--p-font); color: var(--p-grey); }
+.fact-grid dd { margin: 0; font: 600 17px/1.3 var(--p-font-display); letter-spacing: -0.01em; }
+
+/* Two columns: main content and a facts card on the right (YC/Sorce). */
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; }
+.two-col-main .section-title:first-child { margin-top: 0; }
+.more-jobs .section-title { margin-top: 36px; font-size: 22px; }
+.more-jobs .job-row-compact { grid-template-columns: 64px minmax(0, 1fr) 92px; }
+.facts-card { position: sticky; top: 24px; margin: 0; padding: 22px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); background: var(--p-white); box-shadow: none; }
+.facts-card h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.2; letter-spacing: -0.02em; }
+.facts-card h3 { margin: 22px 0 8px; font-size: 15px; letter-spacing: 0; }
+.facts-card > p { font-size: 15px; line-height: 1.5; color: var(--p-body); }
+.facts-card .company-facts { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 0; }
+.facts-card .company-facts dt { color: var(--p-grey); font-weight: 500; }
+.facts-card .button-outline { width: 100%; margin-top: 18px; }
+.facts-foot { margin: 10px 0 0; text-align: center; font-size: 14px; }
+.hiring-for, .link-list { margin: 0; padding: 0; list-style: none; }
+.hiring-for li, .link-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--p-border); font-size: 14px; list-style: none; }
+.link-list li { flex-direction: column; gap: 2px; }
+.link-list a { color: var(--p-ink); font-weight: 600; text-decoration: none; }
+.link-list a:hover { text-decoration: underline; }
+.link-list span { color: var(--p-grey); font-size: 13px; }
+
+/* Profile: cover banner (Nishtha's candidate profile), then two boxes. */
+.cover { margin: 0 0 12px; padding: 0; overflow: hidden; border: 1px solid var(--p-border); border-radius: var(--p-radius-big); box-shadow: none; }
+.cover-band { height: 120px; background: linear-gradient(120deg, #00356B 0%, #285A8F 55%, #9DB9D8 100%); }
+.cover-body { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(180px, 240px); align-items: end; gap: 20px; padding: 0 28px 24px; }
+.avatar { display: grid; place-items: center; width: 96px; height: 96px; margin-top: -48px; border: 4px solid var(--p-white); border-radius: 50%; background: var(--p-ink); color: var(--p-white); font: 700 40px/1 var(--p-font-display); }
+.cover-text h1 { margin: 0 0 4px; font-size: 40px; line-height: 1; letter-spacing: -0.045em; }
+.cover-progress { display: grid; gap: 6px; }
+.progress-label { font-size: 13px; font-weight: 600; }
+.progress-track { display: block; height: 8px; border-radius: 99px; background: var(--p-well); overflow: hidden; }
+.progress-fill { display: block; height: 100%; border-radius: 99px; background: var(--p-blue); }
+.cover-hint { margin: 0 0 20px; font-size: 14px; color: var(--p-grey); }
+.profile-form.profile-grid { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.profile-box { margin: 0; padding: 24px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); box-shadow: none; }
+.profile-box h2 { margin: 0 0 16px; font-size: 22px; line-height: 1.1; letter-spacing: -0.025em; }
+.profile-box textarea { min-height: 110px; }
+.profile-box .chip-fieldset { margin-bottom: 20px; }
+.skill-tags { margin: -4px 0 0; }
+.profile-save { grid-column: 1 / -1; }
+
+/* Tracker: pipeline summary on top, status-colour edge on each column, logos on cards (Notion board). */
+.pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; padding: 0; list-style: none; }
+.pipeline-step { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 14px 16px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); list-style: none; }
+.pipeline-count { font: 700 28px/1 var(--p-font-display); letter-spacing: -0.03em; }
+.pipeline-label { font-size: 14px; color: var(--p-grey); }
+.pipeline-applied .pipeline-count { color: #1A4FB0; }
+.pipeline-interviewing .pipeline-count { color: #7F4E00; }
+.pipeline-offer .pipeline-count { color: #12693A; }
+.pipeline-rejected .pipeline-count { color: #A12A2A; }
+.column { border-top: 4px solid #C9CDD3; }
+.column-applied { border-top-color: #8FB0EA; }
+.column-interviewing { border-top-color: #F0C46B; }
+.column-offer { border-top-color: #7FCB9C; }
+.column-rejected { border-top-color: #E79B9B; }
+.board .card .card-company { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.board .card .card-company small { margin: 0; }
+.board .card .card-date { margin-top: 6px; }
+
+@media (max-width: 1023px) {
+  .two-col { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .facts-card { position: static; order: -1; }
+  .profile-head { grid-template-columns: auto minmax(0, 1fr); }
+  .profile-head-action, .head-actions { grid-column: 1 / -1; }
+  .job-page:has(.job-head) { padding: 0 0 88px; }
+  .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fact-grid div:nth-child(2) { border-right: 0; }
+  .fact-grid div:nth-child(-n+2) { border-bottom: 1px solid var(--p-border); }
+  .profile-form.profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .cover-body { grid-template-columns: auto minmax(0, 1fr); }
+  .cover-progress { grid-column: 1 / -1; }
+  .pipeline { grid-template-columns: repeat(5, minmax(110px, 1fr)); overflow-x: auto; }
+}
+@media (max-width: 640px) {
+  .directory-row.company-card { grid-template-columns: 56px minmax(0, 1fr); padding: 14px 14px 14px 8px; }
+  .directory-row .logo-tile { --size: 40px; }
+  .directory-jobs { grid-column: 2; }
+  .profile-head { gap: 14px; }
+  .profile-head-logo { width: 64px; height: 64px; border-radius: 18px; }
+  .profile-head-logo .logo-tile { --size: 44px; }
+  .profile-head h1 { font-size: 30px; }
+  .profile-head-lede { font-size: 15px; }
+  .cover-band { height: 88px; }
+  .cover-body { padding: 0 18px 18px; gap: 12px; }
+  .avatar { width: 72px; height: 72px; margin-top: -36px; font-size: 30px; }
+  .cover-text h1 { font-size: 30px; }
+  .profile-box { padding: 18px; }
+  .pipeline-step { flex-direction: column; gap: 2px; padding: 10px 12px; }
+  .pipeline-count { font-size: 22px; }
+}
+/* Headers inside a page <article>: no grey header box from Pico. */
+article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; border: 0; }
+/* Company page job rows have no logo column (it's the same company on every row). */
+.company-page .job-row-compact { grid-template-columns: minmax(0, 1fr) 92px 38px; padding-left: 20px; }
+@media (max-width: 899px) { .company-page .job-row-compact { grid-template-columns: minmax(0, 1fr) 38px; } }
+@media (max-width: 1023px) {
+  .head-actions { display: none; }                     /* phones/tablets: Save and Apply live in the bottom bar */
+  .job-page .facts-card { order: 0; }                  /* job page: the job first, then the company */
+}

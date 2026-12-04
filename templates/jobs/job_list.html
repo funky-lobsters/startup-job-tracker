@@ -40,6 +40,15 @@
         </label>
         <button type="submit">Search</button>
       </div>
+      {% if industry_choices %}
+        {# Industry: its own row, like Levels.fyi's split by industry. Only industries with open jobs. #}
+        <fieldset class="filter-group filter-industry">
+          <legend class="filter-label">Industry</legend>
+          {% for value, label in industry_choices %}
+            <label class="chip chip-check"><input type="checkbox" name="industry" value="{{ value }}"{% if value in selected.industries %} checked{% endif %}>{{ label }}</label>
+          {% endfor %}
+        </fieldset>
+      {% endif %}
       <div class="filter-groups">
         <fieldset class="filter-group">
           <legend class="filter-label">Role</legend>
@@ -104,6 +113,7 @@
               </p>
             </div>
             <div class="tags job-row-tags">
+              {% if job.company.industry %}<span class="tag tag-industry">{{ job.company.get_industry_display }}</span>{% endif %}
               {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
               <span class="tag">{{ job.get_role_type_display }}</span>
               <span class="tag" title="{{ job.location }}">{{ job.location }}</span>
@@ -116,7 +126,7 @@
     {% else %}
       <div class="empty-state">
         {% if filters_active %}
-          <p id="empty-state">No jobs match {% if selected.q %}&ldquo;{{ selected.q }}&rdquo;{% if selected.roles or selected.stages or selected.location %} with these filters{% endif %}{% else %}these filters{% endif %}. <a class="link-accent" href="{% url 'jobs:list' %}">Clear filters</a></p>
+          <p id="empty-state">No jobs match {% if selected.q %}&ldquo;{{ selected.q }}&rdquo;{% if selected.roles or selected.stages or selected.industries or selected.location %} with these filters{% endif %}{% else %}these filters{% endif %}. <a class="link-accent" href="{% url 'jobs:list' %}">Clear filters</a></p>
         {% else %}
           <p id="empty-state">No jobs yet.</p>
         {% endif %}

@@ -1,17 +1,34 @@
 {% extends "base.html" %}
+{% load prospect %}
 
 {% block title %}My Tracker · Prospect{% endblock %}
 
 {% block content %}
-  <div class="page-head">
-    <h1>My Tracker</h1>
-    <p class="page-sub">{{ saved_jobs|length }} saved job{{ saved_jobs|length|pluralize }}. Drag a card to another column, or use its menu, to update where you are.</p>
+  {% comment %}
+    Tracker, redesigned from the mood board: Bemnet's Notion board (columns you move applications between, each status a
+    coloured pill with a count). A summary of the whole pipeline on top, cards with the company logo, and a column
+    border in the status colour.
+  {% endcomment %}
+  <div class="page-head page-head-split">
+    <div>
+      <h1>My Tracker</h1>
+      <p class="page-sub">{{ saved_jobs|length }} saved job{{ saved_jobs|length|pluralize }}. Drag a card to another column, or use its menu, to update where you are.</p>
+    </div>
+    <a class="button-outline" href="{% url 'jobs:list' %}">{% icon "search" 16 %} Find more jobs</a>
   </div>
+
+  {% if saved_jobs %}
+    <ol class="pipeline" aria-label="Your pipeline">
+      {% for value, label, items in columns %}
+        <li class="pipeline-step pipeline-{{ value }}"><span class="pipeline-count">{{ items|length }}</span><span class="pipeline-label">{{ label }}</span></li>
+      {% endfor %}
+    </ol>
+  {% endif %}
 
   {% if saved_jobs %}
     <div class="board" id="tracker-board">
       {% for value, label, items in columns %}
-        <section class="column" data-status="{{ value }}" id="column-{{ value }}" aria-label="{{ label }}">
+        <section class="column column-{{ value }}" data-status="{{ value }}" id="column-{{ value }}" aria-label="{{ label }}">
           <header>
             <h2><span class="status status-{{ value }}">{{ label }}</span></h2>
             <span class="count">{{ items|length }}</span>
@@ -19,10 +36,14 @@
           {% for saved in items %}
             <article class="card" draggable="true" id="saved-{{ saved.pk }}"
                      data-status-url="{% url 'tracker:status' saved.pk %}">
+              <div class="card-company">
+                {% include "includes/logo.html" with company=saved.job.company size=30 %}
+                <small><a href="{% url 'jobs:company_detail' saved.job.company.pk %}">{{ saved.job.company.name }}</a></small>
+              </div>
               <strong><a href="{% url 'jobs:detail' saved.job.pk %}">{{ saved.job.title }}</a></strong>
-              <small><a href="{% url 'jobs:company_detail' saved.job.company.pk %}">{{ saved.job.company.name }}</a></small>
+              {% if saved.job.location %}<small>{{ saved.job.location }}</small>{% endif %}
               {% if not saved.job.is_open %}<small class="closed-label"><mark>No longer listed</mark></small>{% endif %}
-              <small>Saved <time datetime="{{ saved.saved_at|date:'Y-m-d' }}">{{ saved.saved_at|date:"M j" }}</time></small>
+              <small class="card-date">Saved <time datetime="{{ saved.saved_at|date:'Y-m-d' }}">{{ saved.saved_at|date:"M j" }}</time></small>
               <form method="post" action="{% url 'tracker:status' saved.pk %}" class="move-form">
                 {% csrf_token %}
                 <select name="status" aria-label="Move {{ saved.job.title }} to">

@@ -1,4 +1,4 @@
-from django.db.models import Count, Q
+from django.db.models import Case, Count, Q, When
 from django.shortcuts import get_object_or_404, render
 
 from tracker.models import SavedJob
@@ -29,6 +29,7 @@ def job_list(request):
 
     - ?q=<words>: every word must appear in the job title, the company name or the location (any case).
     - ?role=…&role=…: role types; several can be picked, a job matches any of them. Same for ?stage=… (company stage).
+    - ?industry=…&industry=…: the company's industry; several can be picked. Only industries with open jobs show.
     - ?location=<location>: one location from the dropdown.
     Search and filters combine (a job must match all of them) and live in the address, so a link can be shared.
     Public: logged-out visitors can browse too (#71).
@@ -39,6 +40,9 @@ def job_list(request):
     q = " ".join(request.GET.get("q", "").split())[:100]
     roles = picked(request, "role", Job.RoleType.values)
     stages = picked(request, "stage", Company.Stage.values)
+    industries_with_jobs = set(Job.objects.open().exclude(company__industry="").values_list("company__industry", flat=True))
+    industry_choices = [(value, label) for value, label in Company.Industry.choices if value in industries_with_jobs]
+    industries = picked(request, "industry", [value for value, _ in industry_choices])
     location = request.GET.get("location", "")
     if location not in locations:
         location = ""
@@ -51,6 +55,8 @@ def job_list(request):
         jobs = jobs.filter(role_type__in=roles)
     if stages:
         jobs = jobs.filter(company__stage__in=stages)
+    if industries:
+        jobs = jobs.filter(company__industry__in=industries)
     if location:
         jobs = jobs.filter(location=location)
 
@@ -58,9 +64,10 @@ def job_list(request):
         "jobs": jobs,
         "role_choices": Job.RoleType.choices,
         "stage_choices": Company.Stage.choices,
+        "industry_choices": industry_choices,
         "locations": locations,
-        "selected": {"q": q, "roles": roles, "stages": stages, "location": location},
-        "filters_active": bool(q or roles or stages or location),
+        "selected": {"q": q, "roles": roles, "stages": stages, "industries": industries, "location": location},
+        "filters_active": bool(q or roles or stages or industries or location),
         # Which of these jobs I already saved, so their button says "Saved" instead of "Save" (issue #28).
         "saved_job_ids": saved_job_ids(request.user),
     })
@@ -72,28 +79,61 @@ def job_detail(request, pk):
     Closed jobs (no longer on the company's careers page) still open, e.g. from a tracker, with a notice."""
     job = get_object_or_404(Job.objects.select_related("company"), pk=pk)
     company = job.company
+    # Below the job (Wellfound-style): a few more jobs at the same company, and similar roles elsewhere,
+    # same role type first from the same industry. Two small queries, never one per job.
+    more_here = list(company.jobs.open().exclude(pk=job.pk)[:3])
+    similar = Job.objects.open().select_related("company").filter(role_type=job.role_type).exclude(company=company)
+    if company.industry:
+        similar = similar.order_by(
+            Case(When(company__industry=company.industry, then=0), default=1), "-posted_date", "-id"
+        )
+    similar = list(similar[:3])
     # The banner's "Description · Stage · Location" line (#77); parts the company doesn't have are left out.
     banner_meta = [part for part in (company.description, company.get_stage_display(), company.location) if part]
     return render(request, "jobs/job_detail.html", {
         "job": job,
         "banner_meta": banner_meta,
+        "more_here": more_here,
+        "similar": similar,
         "saved_job_ids": saved_job_ids(request.user),
     })
 
 
 def company_list(request):
-    """Every company, A to Z, with how many open jobs each has (counted in the same query)."""
+    """Every company, A to Z, with how many open jobs each has (counted in the same query).
+
+    Like YC's company directory: a search box and Industry chips (?q=…&industry=…, several industries allowed)."""
     companies = Company.objects.annotate(job_count=Count("jobs", filter=Q(jobs__is_open=True))).order_by("name")
-    return render(request, "jobs/company_list.html", {"companies": companies})
+    present = set(Company.objects.exclude(industry="").values_list("industry", flat=True))
+    industry_choices = [(value, label) for value, label in Company.Industry.choices if value in present]
+    industries = picked(request, "industry", [value for value, _ in industry_choices])
+    q = " ".join(request.GET.get("q", "").split())[:100]
+    for word in q.split()[:SEARCH_MAX_WORDS]:
+        companies = companies.filter(Q(name__icontains=word) | Q(description__icontains=word) | Q(location__icontains=word))
+    if industries:
+        companies = companies.filter(industry__in=industries)
+    return render(request, "jobs/company_list.html", {
+        "companies": companies,
+        "industry_choices": industry_choices,
+        "selected": {"q": q, "industries": industries},
+        "filters_active": bool(q or industries),
+        "total": Company.objects.count(),
+    })
 
 
 def company_detail(request, pk):
     """One company: what it does, its stage, and all its open jobs (newest first).
     An unknown company id shows the normal "not found" page."""
     company = get_object_or_404(Company, pk=pk)
-    jobs = company.jobs.open()  # open jobs only; Job's default ordering is newest first
+    jobs = list(company.jobs.open())  # open jobs only; Job's default ordering is newest first
+    # "What they hire for" in the facts card: open jobs per role type, most first.
+    counts = {}
+    for job in jobs:
+        counts[job.get_role_type_display()] = counts.get(job.get_role_type_display(), 0) + 1
+    hiring_for = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return render(request, "jobs/company_detail.html", {
         "company": company,
         "jobs": jobs,
+        "hiring_for": hiring_for,
         "saved_job_ids": saved_job_ids(request.user),  # for each row's Save button (#78)
     })

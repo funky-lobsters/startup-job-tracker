@@ -58,6 +58,15 @@ def slug(text):
     return "".join(ch if ch.isalnum() else "-" for ch in text.lower()).strip("-")
 
 
+DEMO_INDUSTRIES = {  # industry filter
+    "Lanternfish Labs": Company.Industry.SOFTWARE, "Harbor Health AI": Company.Industry.HEALTH,
+    "Copperleaf Climate": Company.Industry.CLIMATE, "Tidewater Ventures": Company.Industry.INVESTING,
+    "Quillstack": Company.Industry.SOFTWARE, "Bramble Finance": Company.Industry.FINTECH,
+    "Northpine Robotics": Company.Industry.MOBILITY, "Saffron Kitchen OS": Company.Industry.SOFTWARE,
+    "Meridian Learning": Company.Industry.EDUCATION, "Kestrel Mobility": Company.Industry.MOBILITY,
+}
+
+
 @transaction.atomic
 def load_demo_jobs():
     """Create the demo companies and jobs if they don't exist yet. Returns (companies created, jobs created)."""
@@ -73,6 +82,7 @@ def load_demo_jobs():
                 "location": location,
                 "description": description,
                 "website": f"https://{slug(name)}.example.com",
+                "industry": DEMO_INDUSTRIES.get(name, ""),
             },
         )
         companies[name] = company

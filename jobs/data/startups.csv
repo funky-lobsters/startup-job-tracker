@@ -1,9 +1,9 @@
-name,website,careers_url,description,location,stage
-Ramp,https://ramp.com,https://jobs.ashbyhq.com/ramp,"Corporate cards, expense management and bill pay for businesses.","New York, NY",Series B+
-Linear,https://linear.app,https://jobs.ashbyhq.com/linear,Project and issue tracking software for product teams.,"San Francisco, CA",Series B+
-Hex,https://hex.tech,https://jobs.ashbyhq.com/hex,Collaborative data analytics and notebooks.,"San Francisco, CA",Series B+
-Watershed,https://watershed.com,https://jobs.ashbyhq.com/watershed,Software for measuring and reducing corporate carbon emissions.,"San Francisco, CA",Series B+
-Modal,https://modal.com,https://jobs.ashbyhq.com/modal,Cloud infrastructure for running AI and data workloads.,"New York, NY",Series B+
-Mercury,https://mercury.com,https://job-boards.greenhouse.io/mercury,Banking and financial software for startups.,"San Francisco, CA",Series B+
-Faire,https://faire.com,https://job-boards.greenhouse.io/faire,Online wholesale marketplace connecting independent retailers and brands.,"San Francisco, CA",Series B+
-Outreach,https://outreach.io,https://jobs.lever.co/outreach,Sales engagement and revenue platform.,"Seattle, WA",Series B+
+name,website,careers_url,description,location,stage,industry
+Ramp,https://ramp.com,https://jobs.ashbyhq.com/ramp,"Corporate cards, expense management and bill pay for businesses.","New York, NY",Series B+,Fintech
+Linear,https://linear.app,https://jobs.ashbyhq.com/linear,Project and issue tracking software for product teams.,"San Francisco, CA",Series B+,B2B software
+Hex,https://hex.tech,https://jobs.ashbyhq.com/hex,Collaborative data analytics and notebooks.,"San Francisco, CA",Series B+,AI & data
+Watershed,https://watershed.com,https://jobs.ashbyhq.com/watershed,Software for measuring and reducing corporate carbon emissions.,"San Francisco, CA",Series B+,Climate
+Modal,https://modal.com,https://jobs.ashbyhq.com/modal,Cloud infrastructure for running AI and data workloads.,"New York, NY",Series B+,AI & data
+Mercury,https://mercury.com,https://job-boards.greenhouse.io/mercury,Banking and financial software for startups.,"San Francisco, CA",Series B+,Fintech
+Faire,https://faire.com,https://job-boards.greenhouse.io/faire,Online wholesale marketplace connecting independent retailers and brands.,"San Francisco, CA",Series B+,Commerce
+Outreach,https://outreach.io,https://jobs.lever.co/outreach,Sales engagement and revenue platform.,"Seattle, WA",Series B+,B2B software
