@@ -49,6 +49,7 @@
       {% if job.department and job.department|lower != job.get_role_type_display|lower %}<span class="tag">{{ job.department }}</span>{% endif %}
       {% if job.company.industry %}<span class="tag tag-industry">{{ job.company.get_industry_display }}</span>{% endif %}
       {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
+      {% if job.company.yc_label %}<span class="tag tag-yc">{{ job.company.yc_label }}</span>{% endif %}
     </div>
 
     <div class="two-col">

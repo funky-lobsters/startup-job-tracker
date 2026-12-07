@@ -128,6 +128,7 @@
             <div class="tags job-row-tags">
               {% if job.company.industry %}<span class="tag tag-industry">{{ job.company.get_industry_display }}</span>{% endif %}
               {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
+              {% if job.company.yc_label %}<span class="tag tag-yc">{{ job.company.yc_label }}</span>{% endif %}
               <span class="tag">{{ job.get_role_type_display }}</span>
               <span class="tag" title="{{ job.location }}">{{ job.location }}</span>
             </div>

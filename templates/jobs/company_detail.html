@@ -23,6 +23,7 @@
         <div class="tags">
           {% if company.industry %}<span class="tag tag-industry">{{ company.get_industry_display }}</span>{% endif %}
           {% if company.stage %}<span class="tag">{{ company.get_stage_display }}</span>{% endif %}
+          {% if company.yc_label %}<span class="tag tag-yc">{{ company.yc_label }}</span>{% endif %}
           {% if company.location %}<span class="tag">{{ company.location }}</span>{% endif %}
         </div>
       </div>
@@ -61,6 +62,7 @@
           <div><dt>Industry</dt><dd>{{ company.get_industry_display|default:"Not listed" }}</dd></div>
           <div><dt>Stage</dt><dd>{{ company.get_stage_display|default:"Not listed" }}</dd></div>
           <div><dt>Location</dt><dd>{{ company.location|default:"Not listed" }}</dd></div>
+          {% if company.yc_batch %}<div><dt>Y Combinator</dt><dd>{{ company.yc_batch }} batch</dd></div>{% endif %}
           <div><dt>Website</dt><dd>{% if company.website %}<a class="link-accent" href="{{ company.website }}" target="_blank" rel="noopener noreferrer">{{ company.domain }}</a>{% else %}Not listed{% endif %}</dd></div>
         </dl>
         {% if hiring_for %}

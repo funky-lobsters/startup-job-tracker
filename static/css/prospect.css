@@ -1069,6 +1069,7 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .back-link a { color: var(--p-grey); text-decoration: none; }
 .back-link a:hover { color: var(--p-ink); text-decoration: underline; text-underline-offset: 3px; }
 .tag-industry { background: #E8EEF6; color: var(--p-blue); }
+.tag-yc { background: #FFF1E8; color: #B3480B; }  /* Y Combinator startups (issue #108) */
 .result-count { margin: 4px 0 10px; }
 
 /* Industry chips: their own row in the filter panel (jobs and companies), like Levels.fyi's split by industry. */

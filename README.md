@@ -217,7 +217,7 @@ points to. On your laptop that is the Neon **dev** database, so run it there fir
 - **Never commit real Crunchbase exports to git.** Keep them outside this folder (e.g. in Downloads) and
   pass the full path (git is also set to ignore `.csv` files outside `jobs/sample_data/`). Importing into staging or production is a separate step the team agrees on first.
 
-## Importing real jobs (Greenhouse, Lever, Ashby)
+## Importing real jobs (Greenhouse, Lever, Ashby, YC)
 
 ```bash
 python manage.py import_companies jobs/data/startups.csv   # real startups + their careers pages
@@ -237,7 +237,51 @@ python manage.py import_jobs                                # pull their open jo
   `--dry-run` shows what would change without saving; `--company "Ramp"` imports one company.
 - **Staging / production:** you don't need to run it there by hand. `seed` runs on every start on Render and also
   imports the startups in `jobs/data/startups.csv` (turn off with `SEED_IMPORTS_REAL_JOBS=false` or `seed --skip-real-jobs`).
-  To add startups, add rows to that file in a PR.
+  Most startups now come from the scout (next section); the CSV is for companies we want to add by hand.
+
+## Startup scout: finding new startups by itself (issue #108)
+
+No hand-made list: the scout keeps finding young startups that are hiring business roles.
+
+```bash
+python manage.py scout_companies              # find + check up to 40 startups (YC directory and AI web search)
+python manage.py scout_companies --no-ai      # YC only, no OpenRouter needed (stage/industry from YC's data)
+python manage.py scout_companies --limit 300  # a bigger first run
+```
+
+- **Where it looks:** YC's public directory of companies that say they're hiring (newest batches first, last 2 years),
+  and the AI's web search (OpenRouter) for startups that announced a pre-seed, seed or Series A round in the last 60
+  days, a couple of topics per day (fintech, climate, health, AI, VC funds, ...).
+- **What it checks (our code, not the AI):** each startup must have a job board we can read (Ashby, Greenhouse, Lever
+  links on its website or careers page, or its YC jobs page) with **at least one open business role**. Engineering-only
+  startups are skipped. The AI then looks up stage, industry and city for the ones we keep; it never adds a company or
+  a job by itself, and made-up values (unknown stage, a fake link) are dropped.
+- **Polite:** it follows each site's `robots.txt`, waits 2 seconds between pages on ycombinator.com, and backs off when a
+  site says "too many requests" (those startups are simply checked on the next run).
+- **What it decided and why:** Django admin → **Scout leads** (every startup found, added or not, with the reason), and
+  the log of each daily run on GitHub (Actions → **Refresh startups** → a run).
+- **Cost:** each AI look-up with web search is about a cent; a daily run is well under $1.
+
+### Runs every day by itself (one-time setup)
+
+The **Refresh startups** GitHub Action runs every morning (6am New Haven time) for staging and production: it runs the
+scout, refreshes every company's jobs and closes filled ones. It needs three secrets, added once by someone with admin
+access to the repo:
+
+1. Get the two database addresses: in **Render**, open the **funky-lobsters-staging** service → **Environment** →
+   next to `DATABASE_URL` click the eye icon and copy the value. Do the same in the **funky-lobsters** (production) service.
+   (Or in **Neon**: your project → **Connect** → pick the staging or production branch → copy the connection string.)
+2. On GitHub, open the repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, three
+   times:
+   - Name `STAGING_DATABASE_URL`, value: the staging address → **Add secret**
+   - Name `PRODUCTION_DATABASE_URL`, value: the production address → **Add secret**
+   - Name `OPENROUTER_API_KEY`, value: the same OpenRouter key Render uses (Render → service → Environment) → **Add secret**
+3. Try it: **Actions** → **Refresh startups** (left list) → **Run workflow** → for a big first run set the number to
+   `300` → **Run workflow**. Each site takes a few minutes per 60 startups; the run's **Summary** lists what was added.
+
+A site whose database secret is missing is skipped, not an error. The Action always uses the code version that site is
+running (from `/health/`), so it never touches a database that's on an older version. When the app starts on Render,
+`seed` also refreshes jobs, but with a 30-second limit (issue #69) so a slow job board can never stop the site waking up.
 
 ## Run the tests
 

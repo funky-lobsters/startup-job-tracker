@@ -102,6 +102,23 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   page, and fetching logos to pick house colours for companies that don't have one yet) runs *before* the web server
   starts, so the first visitor after a sleep waits for it on top of Render's own wake-up. Left for #69.
 
+### 7. AI web search + external data on a schedule: the startup scout
+- **What:** instead of a hand-made list, `python manage.py scout_companies` keeps finding young startups that are hiring.
+  It reads YC's public directory of hiring companies and asks an LLM (OpenRouter, with web search) for startups that just
+  raised a pre-seed, seed or Series A round. Our code then checks every lead: it must have a job board we can read
+  (Ashby, Greenhouse or Lever links found on its website, or its YC jobs page, read from the JSON inside the page) with
+  at least one open business role. Only then does the LLM look up stage, industry and city, with a fixed JSON answer
+  format; made-up values are dropped and the LLM can never add a company or a job by itself. Every decision is saved
+  with its reason (admin → Scout leads). A GitHub Action runs it every morning against staging and production, using the
+  code version each site runs, and refreshes all jobs. It is polite (robots.txt, 2 s between YC pages, backs off on
+  HTTP 429), and the import that runs at app start-up now has a 30-second budget (issue #69).
+- **Files / PRs:** `jobs/scout.py`, `jobs/scout_ai.py`, `jobs/job_boards.py` (YC board, polite downloads),
+  `jobs/management/commands/scout_companies.py`, `.github/workflows/refresh-startups.yml`; tests in `jobs/test_scout.py`;
+  issue #108.
+- **See it working:** on staging, **Companies** and **Jobs** show startups with an orange **YC W26**-style tag (and their
+  stage); filter Jobs by **Strategy** to see roles like Founder's Associate or Chief of Staff at seed-stage startups. On
+  GitHub: Actions → **Refresh startups** → the latest run's Summary lists the startups it added.
+
 ## Testing strategy
 
 - **Where:** Django's test runner (`python manage.py test`), run by CI on every pull request. Tests use a throwaway SQLite
@@ -113,7 +130,8 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   - The AI feature's parsing and safety rules: unknown, duplicate or extra job ids dropped; bad JSON and timeouts handled.
   - The health check's ok and database-error cases (the database error is simulated).
 - **What we mock:** OpenRouter. Tests replace the network call with a fake answer, and the settings blank the API key during
-  tests, so a test can never reach the real AI. No test sends email or calls other outside services.
+  tests, so a test can never reach the real AI. Job boards, YC and startup websites are replaced by a fake web (saved
+  sample feeds and made-up pages), including "too many requests" answers. No test sends email or calls other outside services.
 - **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
   by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
   staging), and the look of pages in a real browser (checked by hand on phone and desktop).
