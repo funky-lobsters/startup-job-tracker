@@ -106,8 +106,8 @@
         <a href="{% querystring view="all" page=None %}"{% if view == "all" %} aria-current="page"{% endif %}>All jobs</a>
         <a class="view-tabs-edit" href="{% url 'profiles:edit' %}">{% icon "edit" 14 %} My search</a>
       </nav>
-    {% elif user.is_authenticated %}
-      <p class="personalise-hint">{% icon "search" 16 %} <a class="link-accent" href="{% url 'profiles:edit' %}">Tell us what you&rsquo;re looking for</a> in a sentence, and we&rsquo;ll put the jobs that fit you first.</p>
+    {% elif show_search_banner %}
+      {% include "includes/search_banner.html" %}
     {% endif %}
 
     {% if jobs %}
