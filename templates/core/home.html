@@ -22,11 +22,12 @@
   <div class="home-photo">
     <header class="float-nav">
       <a class="wordmark" href="{% url 'home' %}">Prospect</a>
+      {# Same items, same order as every other page's menu (core/context_processors.py, issue #128); the wordmark is Home. #}
       <nav class="float-links" aria-label="Main menu">
-        <a href="{% url 'jobs:list' %}">Jobs</a>
-        <a href="{% url 'jobs:company_list' %}">Companies</a>
-        <a href="{% url 'recommendations:list' %}">For you</a>
-        {% if user.is_authenticated %}{% saved_jobs_count as saved_count %}<a href="{% url 'tracker:list' %}">Saved jobs{% if saved_count %}<span class="nav-badge"><span class="visually-hidden">: </span>{{ saved_count }}</span>{% endif %}</a>{% endif %}
+        {% saved_jobs_count as saved_count %}
+        {% for section, label, url_name in nav_items %}{% if section != "home" %}
+          <a href="{% url url_name %}">{{ label }}{% if section == "tracker" and saved_count %}<span class="nav-badge"><span class="visually-hidden">: </span>{{ saved_count }}</span>{% endif %}</a>
+        {% endif %}{% endfor %}
       </nav>
       <div class="float-account">
         {% if user.is_authenticated %}
