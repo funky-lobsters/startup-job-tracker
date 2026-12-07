@@ -2,6 +2,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
@@ -31,6 +33,7 @@ def tracker(request):
         "saved_jobs": saved_jobs,
         "columns": columns,
         "status_choices": SavedJob.Status.choices,
+        "saved_jobs_total": len(saved_jobs),  # for the menu badge, so it needs no extra query here
     })
 
 
@@ -41,7 +44,11 @@ def save_job(request, job_id):
     job = get_object_or_404(Job, pk=job_id)
     _, created = SavedJob.objects.get_or_create(user=request.user, job=job)
     if created:
-        messages.success(request, f"Saved “{job.title}” to your tracker.")
+        # format_html escapes the job title; only our own link is real HTML. The message stays "safe" through the
+        # redirect (Django's message storage remembers that), so the page shows the link as a link.
+        messages.success(request, format_html(
+            'Saved “{}”. <a href="{}">View your saved jobs</a>', job.title, reverse("tracker:list"),
+        ))
     return back_to(request, "jobs:list")
 
 
@@ -76,5 +83,5 @@ def remove(request, pk):
     saved = get_object_or_404(SavedJob, pk=pk, user=request.user)
     title = saved.job.title
     saved.delete()
-    messages.success(request, f"Removed “{title}” from your tracker.")
+    messages.success(request, f"Removed “{title}” from your saved jobs.")
     return redirect("tracker:list")
