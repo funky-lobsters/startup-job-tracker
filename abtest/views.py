@@ -4,7 +4,8 @@ Flow:
 - GET  /26fd193        first visit: pick kudos/thanks at random, record impression + traffic source, set cookie.
                        later visits (cookie present): same variant, nothing new recorded.
 - POST /26fd193/click  records the visitor's first click only, then redirects back to the page.
-- GET  /26fd193/stats  live JSON counts and the "preferred" variant.
+- GET  /26fd193/stats  live JSON counts and the "preferred" variant, plus breakdowns by traffic source
+                       and by day (Kyle's bot visits daily; we report these numbers in the sprint report).
 """
 
 import random
@@ -16,6 +17,7 @@ from urllib.parse import urlparse
 import yaml
 from django.conf import settings
 from django.db.models import Count, Q
+from django.db.models.functions import TruncDate
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -131,5 +133,25 @@ def ab_stats(request):
             **counts,
             "click_rates": {v: round(r, 4) for v, r in rates.items()},
             "sources": sources,
+            "days": _counts_by_day(),
         }
     )
+
+
+def _counts_by_day():
+    """{"2026-12-07": {"kudos": {...}, "thanks": {...}}, ...}, oldest day first.
+
+    A visitor belongs to the day of their first visit (New Haven time, settings.TIME_ZONE),
+    and their click counts on that same day.
+    """
+    rows = (
+        Visitor.objects.annotate(day=TruncDate("created_at"))
+        .values("day", "variant")
+        .annotate(impressions=Count("pk"), clicks=Count("pk", filter=Q(clicked_at__isnull=False)))
+        .order_by("day")
+    )
+    days = {}
+    for row in rows:
+        day = days.setdefault(row["day"].isoformat(), {v: {"impressions": 0, "clicks": 0} for v in VARIANTS})
+        day[row["variant"]] = {"impressions": row["impressions"], "clicks": row["clicks"]}
+    return days
