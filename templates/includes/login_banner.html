@@ -1,0 +1,12 @@
+{# "Log in or sign up" banner for logged-out visitors (issue #129). Both buttons come back to this page afterwards. #}
+{# Usage: {% include "includes/login_banner.html" with heading="Log in or sign up to get picks for you" text="…" %} #}
+<section class="login-banner" aria-labelledby="login-banner-title">
+  <div>
+    <h2 id="login-banner-title">{{ heading }}</h2>
+    {% if text %}<p>{{ text }}</p>{% endif %}
+  </div>
+  <div class="button-row">
+    <a class="button-primary" href="{% url 'signup' %}?next={{ request.path|urlencode }}">Sign up</a>
+    <a class="button-outline" href="{% url 'login' %}?next={{ request.path|urlencode }}">Log in</a>
+  </div>
+</section>

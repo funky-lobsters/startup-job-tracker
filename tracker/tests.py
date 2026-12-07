@@ -125,10 +125,42 @@ class TrackerPageTests(TrackerTestCase):
         response = self.client.get(reverse("jobs:list"))
         self.assertRegex(response.content.decode(), rf'href="{reverse("tracker:list")}"[^>]*>.*?Saved jobs')
 
-    def test_logged_out_visitor_is_sent_to_login(self):
+    def test_logged_out_visitor_sees_what_the_page_is_for(self):
+        """Issue #129: no login wall. The page explains the board and asks the visitor to sign up."""
+        SavedJob.objects.create(user=self.me, job=self.pm)
         self.client.logout()
         response = self.client.get(reverse("tracker:list"))
-        self.assertRedirects(response, f"{reverse('login')}?next=/tracker/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "tracker/logged_out.html")
+        self.assertContains(response, "<h1>Saved jobs</h1>", html=True)
+        self.assertContains(response, "saved → applied → interviewing → offer")
+        for label in ["Saved", "Applied", "Interviewing", "Offer"]:
+            self.assertContains(response, f'<span class="status status-{label.lower()}">{label}</span>', html=True)
+        self.assertContains(response, "Log in or sign up to save jobs and track them")
+        self.assertContains(response, f'href="{reverse("signup")}?next=/tracker/"')
+        self.assertContains(response, f'href="{reverse("login")}?next=/tracker/"')
+        # Nobody's saved jobs, no forms that only work logged in.
+        self.assertNotContains(response, "Product Manager")
+        self.assertNotContains(response, 'id="tracker-board"')
+        self.assertNotContains(response, "/status/")
+        self.assertNotContains(response, "/remove/")
+
+    def test_logged_out_page_needs_no_database(self):
+        self.client.logout()
+        with self.assertNumQueries(0):
+            self.client.get(reverse("tracker:list"))
+
+    def test_logged_out_buttons_still_need_login(self):
+        saved = SavedJob.objects.create(user=self.me, job=self.pm)
+        self.client.logout()
+        for url in [reverse("tracker:save", args=[self.ops.pk]), reverse("tracker:status", args=[saved.pk]),
+                    reverse("tracker:remove", args=[saved.pk])]:
+            with self.subTest(url=url):
+                response = self.client.post(url, {"status": "applied"})
+                self.assertRedirects(response, f"{reverse('login')}?next={url}", fetch_redirect_response=False)
+        saved.refresh_from_db()
+        self.assertEqual(saved.status, SavedJob.Status.SAVED)
+        self.assertEqual(SavedJob.objects.count(), 1)
 
     def test_fixed_number_of_queries(self):
         for job in [self.pm, self.ops]:

@@ -1018,6 +1018,37 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .refresh-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; color: var(--p-grey); }
 .refresh-form .button-outline { padding: 8px 14px; font-size: 14px; }
 
+/* Logged out, For you and Saved jobs (issue #129): a "log in or sign up" banner, example picks, a picture of the board. */
+.login-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin: 0 0 8px;
+  padding: 22px 24px;
+  border-radius: var(--p-radius-card);
+  background: #E8EEF6;
+}
+.login-banner h2 { margin: 0 0 4px; font-size: 22px; line-height: 1.15; letter-spacing: -0.02em; }
+.login-banner p { margin: 0; font-size: 15px; color: var(--p-body); }
+.login-banner .button-outline { width: auto; padding: 11px 16px; }
+.example-picks .page-sub { margin: -6px 0 14px; font-size: 14px; }
+.example-pick .tag { margin-bottom: 6px; }
+.board-preview { margin: 0 0 12px; padding: 0; list-style: none; flex-wrap: wrap; overflow: visible; scroll-snap-type: none; }
+.board-preview .column { min-height: 0; list-style: none; }
+.board-preview .column > header h3 { margin: 0; font-size: inherit; letter-spacing: 0; }
+.board-preview .column p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--p-body); }
+.board-preview-arrow { color: var(--p-grey); }
+@media (max-width: 1023px) { .board-preview .column { flex: 1 1 calc(50% - 6px); } }  /* tablets: two by two */
+@media (max-width: 640px) {
+  .login-banner { padding: 18px; }
+  .login-banner .button-row { width: 100%; }
+  .login-banner .button-row a { flex: 1 1 0; }
+  .board-preview .column { flex: 1 1 100%; }  /* phones: the four steps stacked, no sideways swiping */
+  .board-preview-arrow { display: none; }
+}
+
 /* Profile: a readable column; the two "preferred" lists are chips you can pick several of. */
 .profile-form { max-width: 680px; }
 .chip-fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; padding: 0; border: 0; }
