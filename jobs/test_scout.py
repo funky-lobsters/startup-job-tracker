@@ -64,7 +64,7 @@ class FakeWeb:
         self.pages = pages
         self.visited = []
 
-    def __call__(self, url, accept="application/json", timeout=None, max_bytes=None):
+    def __call__(self, url, accept="application/json", timeout=None, max_bytes=None, **options):
         self.visited.append(url)
         if url in self.pages:
             return self.pages[url]
@@ -320,9 +320,49 @@ class CheckLeadTests(ScoutTestCase):
         Company.objects.create(name="Acme", website="https://acme-robots.example.org")
         self.yc_lead()
         self.web({f"{YC}/companies/acme/jobs": yc_jobs_page("acme", yc_job("acme", 1, "Chief of Staff"))})
-        # The name matches but the website doesn't: existing_company() matches names too, so it counts as listed.
+        self.assertEqual(self.run_scout()["added"], 1)  # same name, different website: a different startup
+        self.assertEqual(sorted(Company.objects.values_list("name", flat=True)), ["Acme", "Acme (2)"])
+
+    def test_same_name_without_a_website_counts_as_listed(self):
+        Company.objects.create(name="ACME")
+        self.yc_lead()
         self.assertEqual(self.run_scout()["already_listed"], 1)
-        self.assertEqual(scout.unique_name("Acme"), "Acme (2)")
+
+    def test_a_job_board_we_already_list_is_never_added_under_another_company(self):
+        Company.objects.create(name="Nova Labs", website="https://novalabs.example.org",
+                               careers_url="https://job-boards.greenhouse.io/Nova")
+        self.lead("Nova Health", "novahealth.example.org", via=Company.Discovery.WEB_SEARCH)
+        fake = self.web({"https://novahealth.example.org": b'<a href="https://boards.greenhouse.io/nova">Jobs</a>'})
+        self.run_scout()
+        self.assertEqual(Company.objects.count(), 1)
+        self.assertIn("Greenhouse board 'nova' already belongs to Nova Labs", ScoutLead.objects.get().reason)
+        self.assertFalse(any("greenhouse" in url for url in fake.visited))  # not even downloaded
+
+    def test_news_leads_are_checked_before_the_yc_backlog(self):
+        for i in range(3):
+            self.lead(f"YC {i}", f"yc{i}.example.org", yc_slug=f"yc{i}")
+        self.lead("News Co", "news.example.org", via=Company.Discovery.WEB_SEARCH)
+        self.assertEqual([lead.name for lead in scout.leads_to_check(2)], ["News Co", "YC 0"])
+
+    def test_yc_growth_companies_are_series_b_plus(self):
+        self.assertEqual(scout.yc_stage_guess({"yc_stage": "Growth", "batch": "Winter 2015"}), Company.Stage.SERIES_B_PLUS)
+        self.assertEqual(scout.yc_stage_guess({"yc_stage": "Early", "batch": "Winter 2015"}), "")
+
+    def test_look_alike_domains_are_not_the_same_site(self):
+        self.assertTrue(scout.same_site("jobs.acme.example.org", "acme.example.org"))
+        self.assertFalse(scout.same_site("notacme.example.org", "acme.example.org"))
+        self.web({"https://acme.example.org": b'<a href="https://notacme.example.org/careers">Careers</a>'
+                                              b'<a href="/jobs">Jobs</a>'})
+        self.assertEqual(scout.careers_links("https://acme.example.org"), ["https://acme.example.org/jobs"])
+
+    def test_robots_access_denied_means_do_not_read(self):
+        def denied(url, **kwargs):
+            raise JobBoardError("forbidden", status=403)
+        with patch("jobs.scout.download", side_effect=denied):
+            self.assertFalse(scout.allowed_by_robots("https://acme.example.org/careers"))
+        scout.reset_caches()
+        with patch("jobs.scout.download", side_effect=JobBoardError("not found", status=404)):
+            self.assertTrue(scout.allowed_by_robots("https://acme.example.org/careers"))
 
     def test_one_broken_lead_never_stops_the_run(self):
         self.yc_lead("acme")
@@ -371,16 +411,22 @@ class AILookupTests(ScoutTestCase):
     def test_when_the_ai_fails_yc_data_is_used(self):
         self.yc_lead()
         self.web({f"{YC}/companies/acme/jobs": yc_jobs_page("acme", yc_job("acme", 1, "Chief of Staff"))})
-        self.ai(AIError("down"), AIError("still down"))
+        self.ai(AIError("down"))
         self.run_scout(use_ai=True)
         company = Company.objects.get()
         self.assertEqual((company.stage, company.industry), (Company.Stage.SEED, Company.Industry.FINTECH))
         self.assertIn("AI look-up skipped", ScoutLead.objects.get().reason)
 
     def test_falls_back_to_json_in_the_text_when_the_answer_format_is_refused(self):
-        self.ai(AIError("format not supported"), "Here you go:\n```json\n" + json.dumps(self.PROFILE) + "\n```")
+        self.ai(AIError("format not supported", status=400), "Here you go:\n```json\n" + json.dumps(self.PROFILE) + "\n```")
         profile = scout_ai.look_up_company("Acme", "https://acme.example.org")
         self.assertEqual(profile["stage"], "series_a")
+
+    def test_no_second_paid_call_after_a_timeout(self):
+        ai = self.ai(AIError("timed out"))
+        with self.assertRaises(AIError):
+            scout_ai.look_up_company("Acme", "https://acme.example.org")
+        self.assertEqual(ai.call_count, 1)
 
 
 @override_settings(OPENROUTER_API_KEY="test-key")
@@ -422,7 +468,7 @@ class NewsSearchTests(ScoutTestCase):
         self.assertIn("News search skipped", summary["problems"][0])
 
     def test_a_failed_search_is_reported_not_fatal(self):
-        self.ai(AIError("down"), AIError("down"))
+        self.ai(AIError("down"))
         summary = self.run_scout(sources={"news"}, topics=["fintech"], use_ai=True)
         self.assertIn("Web search for fintech startups failed", summary["problems"][0])
 
@@ -543,3 +589,82 @@ class SlowDownTests(ScoutTestCase):
         self.assertNotIn(f"{YC}/companies/acme/jobs/1-x", fake.visited)  # description not downloaded again
         self.assertEqual(Job.objects.get().description, "<p>Saved before</p>")
         self.assertIn("Beta: www.ycombinator.com asked us to slow down", out.getvalue())
+
+
+class PrivateAddressTests(SimpleTestCase):
+    """Addresses from YC or the AI must never make our server read its own network."""
+
+    def resolves_to(self, ip):
+        return patch("jobs.job_boards.socket.getaddrinfo", return_value=[(2, 1, 6, "", (ip, 0))])
+
+    def test_private_and_local_addresses_are_refused(self):
+        from jobs import job_boards
+        for ip in ["127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "::1", "fd00::1"]:
+            with self.resolves_to(ip), self.assertRaises(job_boards.PrivateAddress, msg=ip):
+                job_boards.check_public("https://sneaky.example.org/careers")
+        with self.resolves_to("93.184.215.14"):
+            job_boards.check_public("https://acme.example.org/careers")  # a public address is fine
+
+    def test_download_never_opens_a_private_address(self):
+        from jobs import job_boards
+        with self.resolves_to("10.0.0.5"), patch.object(job_boards._opener, "open") as opened, \
+                self.assertRaises(JobBoardError):
+            job_boards.download("https://sneaky.example.org/careers")
+        opened.assert_not_called()
+
+    def test_redirects_are_checked_too(self):
+        from jobs import job_boards
+        from urllib.request import Request
+        handler = job_boards._CheckedRedirects()
+        with self.resolves_to("127.0.0.1"), self.assertRaises(job_boards.PrivateAddress):
+            handler.redirect_request(Request("https://acme.example.org"), None, 302, "Found", {}, "http://internal.example.org/")
+        with self.assertRaises(job_boards.PrivateAddress):
+            handler.redirect_request(Request("https://acme.example.org"), None, 302, "Found", {}, "file:///etc/passwd")
+
+
+class QuickStartUpImportTests(TestCase):
+    def test_quick_mode_short_timeouts_no_waiting_few_descriptions(self):
+        from jobs import job_boards
+        calls = []
+
+        def web(url, **options):
+            calls.append((url, options))
+            if url.endswith("/jobs"):
+                return yc_jobs_page("acme", *[yc_job("acme", i, f"Chief of Staff {i}") for i in range(5)])
+            return yc_job_page("About the role")
+
+        with patch("jobs.job_boards.download", side_effect=web):
+            job_boards.fetch_jobs(Job.Source.YC, "acme", quick=True)
+        self.assertEqual(len(calls), 1 + job_boards.QUICK_YC_DESCRIPTIONS)
+        self.assertTrue(all(o["timeout"] == job_boards.QUICK_TIMEOUT_SECONDS and o["wait_if_asked"] is False
+                            for _, o in calls))
+
+    def test_quick_download_does_not_wait_when_asked_to_slow_down(self):
+        from email.message import Message
+        from urllib.error import HTTPError
+        from jobs import job_boards
+        error = HTTPError("https://api.ashbyhq.com/x", 429, "Too Many Requests", Message(), None)
+        with patch("jobs.job_boards.urlopen", side_effect=[error]), patch("jobs.job_boards.time.sleep") as sleep, \
+                self.assertRaises(job_boards.RateLimited):
+            job_boards.download("https://api.ashbyhq.com/x", wait_if_asked=False)
+        sleep.assert_not_called()
+
+    def test_seed_import_uses_quick_mode_and_a_broken_board_goes_to_the_back(self):
+        broken = Company.objects.create(name="Broken", careers_url="https://jobs.ashbyhq.com/broken")
+        Company.objects.create(name="No Page")  # no careers page: still part of the run (its imported jobs close)
+        seen = []
+
+        def fetch(provider, board, **options):
+            seen.append(options)
+            raise JobBoardError("could not download")
+
+        with patch("jobs.management.commands.import_jobs.fetch_jobs", side_effect=fetch):
+            call_command("import_jobs", max_seconds=30, stdout=StringIO())
+        self.assertEqual(seen, [{"quick": True}])
+        broken.refresh_from_db()
+        self.assertIsNotNone(broken.jobs_refreshed_at)  # tried: no longer first in line next time
+
+
+class MarkdownListTests(SimpleTestCase):
+    def test_blank_lines_between_bullets_keep_one_list(self):
+        self.assertEqual(markdown_to_html("- one\n\n- two\n\nAfter"), "<ul><li>one</li><li>two</li></ul><p>After</p>")

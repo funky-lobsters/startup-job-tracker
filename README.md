@@ -246,7 +246,7 @@ No hand-made list: the scout keeps finding young startups that are hiring busine
 ```bash
 python manage.py scout_companies              # find + check up to 40 startups (YC directory and AI web search)
 python manage.py scout_companies --no-ai      # YC only, no OpenRouter needed (stage/industry from YC's data)
-python manage.py scout_companies --limit 300  # a bigger first run
+python manage.py scout_companies --limit 150  # a bigger first run
 ```
 
 - **Where it looks:** YC's public directory of companies that say they're hiring (newest batches first, last 2 years),
@@ -276,8 +276,10 @@ access to the repo:
    - Name `STAGING_DATABASE_URL`, value: the staging address → **Add secret**
    - Name `PRODUCTION_DATABASE_URL`, value: the production address → **Add secret**
    - Name `OPENROUTER_API_KEY`, value: the same OpenRouter key Render uses (Render → service → Environment) → **Add secret**
-3. Try it: **Actions** → **Refresh startups** (left list) → **Run workflow** → for a big first run set the number to
-   `300` → **Run workflow**. Each site takes a few minutes per 60 startups; the run's **Summary** lists what was added.
+3. Try it: **Actions** → **Refresh startups** (left list) → **Run workflow** → for a bigger first run set the number to
+   `150` → **Run workflow**. It takes about 5 to 15 minutes per 60 startups; the run's **Summary** lists what was added.
+   Staging checks a third as many startups and does one AI search a day (it only needs to show it working);
+   production does the real daily search.
 
 A site whose database secret is missing is skipped, not an error. The Action always uses the code version that site is
 running (from `/health/`), so it never touches a database that's on an older version. When the app starts on Render,

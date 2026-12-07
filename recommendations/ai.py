@@ -61,7 +61,12 @@ SYSTEM_PROMPT = (
 
 
 class AIError(Exception):
-    """The AI could not give us usable recommendations (not configured, unreachable, slow or nonsense)."""
+    """The AI could not give us usable recommendations (not configured, unreachable, slow or nonsense).
+    `status`: OpenRouter's HTTP error code, if it answered with one (e.g. 400 for a request it doesn't accept)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def describe_profile(profile):
@@ -138,7 +143,7 @@ def call_openrouter(messages, schema=None, web_search=None, timeout=None, struct
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError) as error:
         # Log the kind of error, never the API key.
         logger.warning("OpenRouter call failed: %s", type(error).__name__)
-        raise AIError("OpenRouter call failed") from error
+        raise AIError("OpenRouter call failed", status=getattr(error, "code", None)) from error
 
 
 def parse_recommendations(reply_text, jobs):

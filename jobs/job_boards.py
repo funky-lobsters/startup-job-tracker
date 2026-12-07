@@ -15,15 +15,17 @@ tests use saved sample files and never call real websites.
 """
 
 import html
+import ipaddress
 import json
 import re
+import socket
 import threading
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .html_clean import clean_html
 from .models import Job
@@ -62,7 +64,11 @@ BOARD_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
 
 class JobBoardError(Exception):
-    """The board couldn't be read (network problem, unknown board, unexpected answer)."""
+    """The board couldn't be read (network problem, unknown board, unexpected answer). `status`: the HTTP code, if any."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class RateLimited(JobBoardError):
@@ -110,11 +116,49 @@ def careers_url_for(provider, board):
     }[provider].format(board=board)
 
 
-def download(url, accept="application/json", timeout=None, max_bytes=MAX_RESPONSE_BYTES):
+class PrivateAddress(OSError):
+    """The address points inside a private network (or at this machine), which we never visit."""
+
+
+def check_public(url):
+    """Refuse web addresses whose host is (or resolves to) a private, loopback or otherwise internal IP address.
+
+    The scout visits addresses that come from YC's data and the AI's answers, so a bad or tricked answer must never
+    make our server read something on its own network."""
+    host = urlsplit(url).hostname or ""
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except (socket.gaierror, UnicodeError) as error:
+        raise PrivateAddress(f"unknown host {host!r}") from error
+    for address in addresses:
+        ip = ipaddress.ip_address(address.split("%")[0])
+        if not ip.is_global:
+            raise PrivateAddress(f"{host} points to a private address")
+
+
+class _CheckedRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).scheme not in ("http", "https"):
+            raise PrivateAddress("redirect to a non-web address")
+        check_public(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = build_opener(_CheckedRedirects)
+
+
+def urlopen(request, timeout):
+    """Open a public web address (redirects are checked too)."""
+    check_public(request.full_url)
+    return _opener.open(request, timeout=timeout)
+
+
+def download(url, accept="application/json", timeout=None, max_bytes=MAX_RESPONSE_BYTES, wait_if_asked=True):
     """The body of a web page or feed as bytes. Raises JobBoardError if it can't be downloaded (or is too big).
 
     Polite: waits between requests to sites in POLITE_DELAY_SECONDS, and when a site answers "429 Too Many Requests"
-    it waits as long as the site asks (up to a minute) and tries once more; then gives up with RateLimited."""
+    it waits as long as the site asks (up to a minute) and tries once more; then gives up with RateLimited.
+    `wait_if_asked=False` gives up at once instead (used while the app starts, which must stay quick)."""
     for attempt in (1, 2):
         _wait_turn(url)
         request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
@@ -124,11 +168,11 @@ def download(url, accept="application/json", timeout=None, max_bytes=MAX_RESPONS
             break
         except HTTPError as error:
             if error.code == 429:
-                if attempt == 1:
+                if attempt == 1 and wait_if_asked:
                     time.sleep(_retry_after(error))
                     continue
-                raise RateLimited(f"{urlsplit(url).netloc} asked us to slow down (HTTP 429)") from error
-            raise JobBoardError(f"could not download {url} (HTTPError: {error})") from error
+                raise RateLimited(f"{urlsplit(url).netloc} asked us to slow down (HTTP 429)", status=429) from error
+            raise JobBoardError(f"could not download {url} (HTTPError: {error})", status=error.code) from error
         except Exception as error:  # timeouts, DNS problems, ...
             raise JobBoardError(f"could not download {url} ({type(error).__name__}: {error})") from error
     if len(body) > max_bytes:
@@ -156,15 +200,21 @@ def _retry_after(error):
     return max(1.0, min(seconds, MAX_RETRY_AFTER_SECONDS))
 
 
-def fetch_jobs(provider, board, have_descriptions=()):
+QUICK_TIMEOUT_SECONDS = 8
+QUICK_YC_DESCRIPTIONS = 2
+
+
+def fetch_jobs(provider, board, have_descriptions=(), quick=False):
     """Download and parse one board. Raises JobBoardError if it can't be read.
 
     `have_descriptions`: links of jobs we already have a description for. YC needs one page download per
-    description, so those are not downloaded again (the importer keeps the saved description)."""
+    description, so those are not downloaded again (the importer keeps the saved description).
+    `quick`: for the import while the app starts (issue #69): short timeouts, no waiting when a site asks us to slow
+    down, and at most a couple of new YC descriptions (the daily GitHub Action fetches the rest)."""
     url = FEED_URLS[provider].format(board=board)
     if provider == Job.Source.YC:
-        return fetch_yc_jobs(url, have_descriptions)
-    body = download(url)
+        return fetch_yc_jobs(url, have_descriptions, quick=quick)
+    body = download(url, timeout=QUICK_TIMEOUT_SECONDS, wait_if_asked=False) if quick else download(url)
     try:
         data = json.loads(body)
     except ValueError as error:
@@ -227,14 +277,17 @@ def parse_yc_job_page(page_html):
     return clean_html(markdown_to_html(job.get("description") or ""))
 
 
-def fetch_yc_jobs(url, have_descriptions=()):
+def fetch_yc_jobs(url, have_descriptions=(), quick=False):
     """A YC company's postings, with descriptions for new business roles (the only ones we import by default)."""
-    postings = parse_yc_jobs_page(download(url, accept="text/html"))
+    options = {"accept": "text/html"}
+    if quick:
+        options.update(timeout=QUICK_TIMEOUT_SECONDS, wait_if_asked=False)
+    postings = parse_yc_jobs_page(download(url, **options))
     wanted = [p for p in postings if not p.technical and classify_role(p.title, p.department) is not None
               and p.apply_url not in have_descriptions]
-    for posting in wanted[:MAX_YC_DESCRIPTIONS]:
+    for posting in wanted[:QUICK_YC_DESCRIPTIONS if quick else MAX_YC_DESCRIPTIONS]:
         try:
-            posting.description = parse_yc_job_page(download(posting.apply_url, accept="text/html"))
+            posting.description = parse_yc_job_page(download(posting.apply_url, **options))
         except RateLimited:
             break  # YC wants a break: the jobs still show, their descriptions come on a later run
         except JobBoardError:
@@ -286,8 +339,7 @@ def markdown_to_html(text):
         bullet = re.match(r"^([-*•]|\d+[.)])\s+(.*)$", line)
         heading = re.match(r"^#{1,6}\s+(.*)$", line)
         if not line:
-            flush_paragraph()
-            close_list()
+            flush_paragraph()  # a list stays open: YC often puts a blank line between bullets
         elif heading:
             flush_paragraph()
             close_list()

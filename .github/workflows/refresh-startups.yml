@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "How many startups to check per site (each takes a few seconds)"
+        description: "How many startups to check (production; staging does a third). Each takes a few seconds."
         default: "60"
       sites:
         description: "Which sites"
@@ -43,16 +43,25 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash   # with "pipefail": a failing command in a pipe fails the step
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         include:
+          # Staging and production each have their own database, so each does its own searches. Staging only needs
+          # enough to show it working; production does the real daily search (the AI's cost is per search).
           - site: staging
             url: https://funky-lobsters-staging.onrender.com
+            topics: 1
+            share: 3     # a third of the startups per run
           - site: production
             url: https://funky-lobsters.onrender.com
+            topics: 2
+            share: 1
     steps:
       - name: Check this site is set up
         id: setup
@@ -114,13 +123,17 @@ jobs:
           if python manage.py migrate --check > /dev/null 2>&1; then :; else
             echo "::warning::Couldn't use the ${{ matrix.site }} database (not reachable, or not on this code version yet); skipping."; exit 0
           fi
+          scout_status=0
           if python manage.py help scout_companies > /dev/null 2>&1; then
-            python manage.py scout_companies --limit "$LIMIT" | tee scout.log
+            # A scout crash must not stop the job refresh below, but it does turn this run red at the end.
+            python manage.py scout_companies --limit "$(( LIMIT / ${{ matrix.share }} ))" --topics "${{ matrix.topics }}" \
+              | tee scout.log || scout_status=$?
           else
             echo "::notice::${{ matrix.site }} runs a version without the scout yet; only refreshing jobs."
           fi
           python manage.py import_jobs
           python manage.py pick_brand_tints || true
+          if [ "$scout_status" -ne 0 ]; then echo "::error::The scout failed (exit $scout_status); see its log above."; exit "$scout_status"; fi
 
       - name: Summary
         if: always() && steps.setup.outputs.run == 'yes'

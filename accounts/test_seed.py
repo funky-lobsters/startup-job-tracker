@@ -100,7 +100,7 @@ class SeedRealJobsTests(TestCase):
         from jobs.job_boards import Posting
         from jobs.models import Company, Job
 
-        def fake_fetch(provider, board):
+        def fake_fetch(provider, board, **options):
             return [Posting(title="Product Manager", location="New York, NY",
                             apply_url=f"https://example.com/{board}/pm", posted_date=date(2026, 11, 30))]
 

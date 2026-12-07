@@ -102,7 +102,9 @@ def ask(messages, schema):
     with the format written into the prompt and take the JSON out of the reply. Our parse_* checks run either way."""
     try:
         return call_openrouter(messages, schema=schema, web_search=SEARCH_RESULTS, timeout=AI_TIMEOUT_SECONDS)
-    except AIError:
+    except AIError as error:
+        if error.status not in (400, 422):
+            raise  # timeouts, no key, no credits, server errors: asking again would only cost more
         instruction = ("Reply with only a JSON object, no other text, following this JSON Schema:\n"
                        + json.dumps(schema["schema"]))
         reply = call_openrouter(messages + [{"role": "user", "content": instruction}], web_search=SEARCH_RESULTS,

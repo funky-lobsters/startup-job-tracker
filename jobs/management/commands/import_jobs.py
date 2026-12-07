@@ -60,7 +60,7 @@ class Command(BaseCommand):
         deadline = None
         if options["max_seconds"] is not None:
             deadline = time.monotonic() + options["max_seconds"]
-            companies = companies.exclude(careers_url="").order_by(F("jobs_refreshed_at").asc(nulls_first=True), "name")
+            companies = companies.order_by(F("jobs_refreshed_at").asc(nulls_first=True), "name")
 
         totals = {"created": 0, "updated": 0, "closed": 0, "skipped_roles": 0}
         problems = []
@@ -88,22 +88,26 @@ class Command(BaseCommand):
                                 "Its jobs were left unchanged.")
                 continue
             try:
+                quick = {"quick": True} if deadline is not None else {}
                 if provider == Job.Source.YC:  # YC needs a page download per description: skip the ones we have
                     postings = fetch_jobs(provider, board_name, have_descriptions=set(
-                        company.jobs.exclude(description="").values_list("apply_url", flat=True)))
+                        company.jobs.exclude(description="").values_list("apply_url", flat=True)), **quick)
                 else:
-                    postings = fetch_jobs(provider, board_name)
+                    postings = fetch_jobs(provider, board_name, **quick)
                 counts = self.save(lambda: self.import_company(company, provider, postings, options["all_roles"]), dry_run)
             except RateLimited as error:
                 slowed_down.add(provider)  # don't keep knocking: the rest of this board's companies wait for next run
                 problems.append(f"{company.name}: {error}. Its jobs were left unchanged.")
+                self.tried(company)
                 continue
             except JobBoardError as error:
                 problems.append(f"{company.name}: {error}. Its jobs were left unchanged.")
+                self.tried(company)
                 continue
             except Exception as error:  # odd data in one feed, a database error, ...: never stop the other companies
                 problems.append(f"{company.name}: unexpected problem ({type(error).__name__}: {error}). "
                                 "Its jobs were left unchanged.")
+                self.tried(company)
                 continue
             for key in totals:
                 totals[key] += counts[key]
@@ -123,6 +127,11 @@ class Command(BaseCommand):
             f"{prefix}{totals['created']} new, {totals['updated']} updated, {totals['closed']} closed; "
             f"{len(problems)} compan{'y' if len(problems) == 1 else 'ies'} with problems."
         ))
+
+    @staticmethod
+    def tried(company):
+        """A board that failed still goes to the back of the queue, so it can't take every start-up's time budget."""
+        Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=timezone.now())
 
     @staticmethod
     def save(work, dry_run):

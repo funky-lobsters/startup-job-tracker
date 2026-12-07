@@ -164,9 +164,12 @@ def save_leads(leads):
 
 
 def leads_to_check(limit):
-    """New leads first (YC's newest batches first, then news), then rejected ones due for another look."""
+    """New leads first: news first (a funding round is only news for a few weeks), then YC's newest batches; then
+    rejected ones due for another look."""
     due = timezone.now() - timedelta(days=RECHECK_AFTER_DAYS)
-    fresh = list(ScoutLead.objects.filter(status=ScoutLead.Status.NEW).order_by("found_at", "id")[:limit])
+    new = ScoutLead.objects.filter(status=ScoutLead.Status.NEW)
+    fresh = list(new.filter(found_via=Company.Discovery.WEB_SEARCH).order_by("found_at", "id")[:limit])
+    fresh += list(new.exclude(found_via=Company.Discovery.WEB_SEARCH).order_by("found_at", "id")[:limit - len(fresh)])
     if len(fresh) < limit:
         fresh += list(ScoutLead.objects.filter(status=ScoutLead.Status.REJECTED, checked_at__lt=due)
                       .order_by("checked_at")[:limit - len(fresh)])
@@ -195,6 +198,11 @@ def check_lead(lead, use_ai=True, all_roles=False):
 
     tried = []
     for provider, board in dedupe(boards):
+        owner = board_owner(provider, board)
+        if owner:
+            # e.g. the AI guessed a board name from the startup's name and hit another company's board
+            tried.append(f"{Job.Source(provider).label} board {board!r} already belongs to {owner.name}, which we list")
+            continue
         try:
             postings = fetch_jobs(provider, board)
         except RateLimited:
@@ -237,11 +245,24 @@ def finish(lead, check, status):
 
 
 def existing_company(lead):
-    """A company we already list with the same website domain or the same name."""
+    """A company we already list with the same website domain (or the same name, if we don't know its website).
+
+    Two different startups can share a name ("Atlas"): a same-named company with another website is a different
+    startup, and gets a number added to its name (unique_name)."""
     for company in Company.objects.exclude(website=""):
         if company.domain and company.domain == lead.domain:
             return company
-    return Company.objects.filter(name__iexact=lead.name).first()
+    return Company.objects.filter(name__iexact=lead.name, website="").first()
+
+
+def board_owner(provider, board):
+    """The company we already list that uses this job board, if any (board names are case-insensitive)."""
+    wanted = (provider, board.lower())
+    for company in Company.objects.exclude(careers_url=""):
+        found = parse_careers_url(company.careers_url)
+        if found and (found[0], found[1].lower()) == wanted:
+            return company
+    return None
 
 
 def ai_profile(lead):
@@ -274,8 +295,11 @@ def add_company(lead, provider, board, profile):
 
 
 def yc_stage_guess(facts):
-    """Without the AI: a YC company from the last two years that YC calls 'Early' is almost always at seed."""
+    """Without the AI: a YC company from the last two years that YC calls 'Early' is almost always at seed; one YC
+    calls 'Growth' has raised past its seed and Series A. Otherwise we don't guess."""
     year = batch_year(facts.get("batch"))
+    if facts.get("yc_stage") == "Growth":
+        return Company.Stage.SERIES_B_PLUS
     if year and facts.get("yc_stage") == "Early" and year >= timezone.now().year - 2:
         return Company.Stage.SEED
     return ""
@@ -339,10 +363,15 @@ def careers_links(website):
     links = []
     for href, text in parser.links:
         url = urljoin(website + "/", href)
-        if scout_ai.domain_of(url).endswith(home) and (CAREERS_WORDS.search(text) or CAREERS_WORDS.search(urlsplit(url).path.replace("-", " "))):
+        if same_site(scout_ai.domain_of(url), home) and (CAREERS_WORDS.search(text) or CAREERS_WORDS.search(urlsplit(url).path.replace("-", " "))):
             if url not in links and scout_ai.clean_website(url, keep_path=True):
                 links.append(url)
     return links[:MAX_CAREERS_LINKS]
+
+
+def same_site(host, domain):
+    """acme.com and jobs.acme.com are the same site as acme.com; notacme.com is not."""
+    return bool(domain) and (host == domain or host.endswith("." + domain))
 
 
 def read_page(url):
@@ -372,8 +401,11 @@ def allowed_by_robots(url):
         try:
             rules.parse(download(root + "/robots.txt", accept="text/plain", timeout=10, max_bytes=500_000)
                         .decode("utf-8", errors="replace").splitlines())
-        except JobBoardError:
-            rules.parse([])  # no robots.txt: everything is allowed
+        except JobBoardError as error:
+            if getattr(error, "status", None) in (401, 403):
+                rules.disallow_all = True  # the site refuses automated visitors altogether
+            else:
+                rules.parse([])  # no robots.txt (or it couldn't be read): everything is allowed
         _robots_cache[root] = rules
     return _robots_cache[root].can_fetch(USER_AGENT, url)
 
