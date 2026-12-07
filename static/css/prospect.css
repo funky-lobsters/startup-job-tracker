@@ -440,9 +440,12 @@ article > header.tinted { border-bottom-color: transparent; }
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
+  /* One spacing rhythm (issue #128): every item in a group is --float-gap apart (the links; Log in and Sign up, or
+     Profile and Log out); the three groups (wordmark, links, account) are twice that apart. Gaps, not margins. */
+  --float-gap: 24px;
   display: flex;
   align-items: center;
-  gap: 40px;
+  gap: calc(2 * var(--float-gap));
   padding: 8px 8px 8px 20px;
   background: var(--p-white);
   border-radius: var(--p-radius-card);
@@ -450,10 +453,10 @@ article > header.tinted { border-bottom-color: transparent; }
   white-space: nowrap;
 }
 .float-nav .wordmark { font-size: 20px; }
-.float-links { display: flex; gap: 24px; }
+.float-links { display: flex; align-items: center; gap: var(--float-gap); }
 .float-links a, .float-login { color: var(--p-ink); font: 500 14px var(--p-font); text-decoration: none; }
 .float-links a:hover, .float-login:hover { text-decoration: underline; }
-.float-account { display: flex; align-items: center; gap: 16px; }
+.float-account { display: flex; align-items: center; gap: var(--float-gap); }
 .float-account form { margin: 0; }
 .float-account > * { flex: none; }
 .float-account .button-small { padding: 9px 14px; }
@@ -610,8 +613,7 @@ article > header.tinted { border-bottom-color: transparent; }
   .home-sheet { padding: 48px 32px calc(var(--p-tabbar-height) + 40px); }
   .hero-title { font-size: 64px; }
   .job-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .float-links { display: none; }  /* the tab bar at the bottom has the menu */
-  .float-nav { gap: 24px; }
+  .float-links { display: none; }  /* the tab bar at the bottom has the menu; the same gaps as on laptops */
 }
 
 /* Phone: smaller photo, white menu bar, centred headline, latest jobs as a simple list. */

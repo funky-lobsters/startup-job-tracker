@@ -96,6 +96,28 @@ class ThemeAndNavigationTests(TestCase):
         self.assertIn(f'href="{reverse("signup")}"', layout)
         self.assertNotIn(f'action="{reverse("logout")}"', layout)
 
+    def test_home_menu_matches_the_other_pages_menu(self):
+        """Issue #128: Home's floating menu has the same items, in the same order, as every other page's menu."""
+        from core.context_processors import NAV_ITEMS
+
+        def links(html, nav_start):
+            nav = html.split(nav_start, 1)[1].split("</nav>", 1)[0]
+            return [(href, re.sub(r"<[^>]+>.*", "", text, flags=re.S).strip())
+                    for href, text in re.findall(r'<a[^>]* href="([^"]+)"[^>]*>(?:<svg.*?</svg>)?(.*?)</a>', nav, re.S)]
+
+        expected = [(reverse(url_name), label) for _, label, url_name in NAV_ITEMS]
+        for logged_in in [False, True]:
+            with self.subTest(logged_in=logged_in):
+                if logged_in:
+                    self.client.force_login(self.user)
+                home = self.client.get(reverse("home")).content.decode()
+                other = self.client.get(reverse("jobs:list")).content.decode()
+                self.assertEqual(links(other, '<nav class="side-nav"'), expected)
+                # On Home the wordmark is the Home link, then the rest of the list.
+                wordmark = re.search(r'<header class="float-nav">\s*<a class="wordmark" href="([^"]+)"', home)
+                self.assertEqual(wordmark.group(1), reverse("home"))
+                self.assertEqual(links(home, '<nav class="float-links"'), expected[1:])
+
     def test_log_out_button_works(self):
         self.client.force_login(self.user)
         self.client.post(reverse("logout"))
