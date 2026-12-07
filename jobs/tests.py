@@ -73,7 +73,7 @@ class JobListTests(TestCase):
         job = make_job("Founding Product Manager")
         self.client.force_login(self.user)
         response = self.client.get(self.url)
-        self.assertRegex(response.content.decode(), rf'<a [^>]*href="/jobs/{job.pk}/">Founding Product Manager</a>')
+        self.assertRegex(response.content.decode(), rf'<a [^>]*href="/jobs/{job.pk}/\?back=[^"]*">Founding Product Manager</a>')
 
     def test_empty_state(self):
         self.client.force_login(self.user)
@@ -591,7 +591,7 @@ class JobListDesignTests(TestCase):
         self.assertIn('<span class="tag" title="New York, NY">New York, NY</span>', html)
         self.assertIn('datetime="2026-11-10"', html)
         self.assertIn('title="Nov 10, 2026"', html)
-        self.assertIn(f'href="{reverse("jobs:detail", args=[job.pk])}"', html)
+        self.assertIn(f'href="{reverse("jobs:detail", args=[job.pk])}?back=', html)
         self.assertIn("save-button", html)
 
     def test_new_york_photo_is_self_hosted_and_credited(self):

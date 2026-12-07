@@ -1,6 +1,10 @@
+from urllib.parse import parse_qsl, urlsplit
+
 from django.core.paginator import Paginator
 from django.db.models import Case, Count, Q, When
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from recommendations.ai import AIError
@@ -40,6 +44,34 @@ def picked(request, name, allowed):
     Unknown values are dropped, so an old or mistyped link still shows jobs instead of an error."""
     chosen = set(request.GET.getlist(name))
     return [value for value in allowed if value in chosen]
+
+
+BACK_MAX_LENGTH = 2000  # a list address longer than this isn't one of ours; the back link then just goes to /jobs/
+
+
+def list_address(request):
+    """This Jobs list's own address with its search, filters, view and page, e.g. /jobs/?q=product&role=strategy.
+
+    Job links on the list carry it as ?back=… so the job page's "← All jobs" returns to the same list (#130)."""
+    query = request.GET.urlencode()
+    return reverse("jobs:list") + (f"?{query}" if query else "")
+
+
+def safe_back(value):
+    """The Jobs list address from a job page's ?back=…, if it is one; otherwise "" (#130).
+
+    Only our own Jobs list (/jobs/ plus a query) is accepted, never another site (https://evil.com, //evil.com),
+    another page (/admin/) or a script (javascript:…), so the link can't send anyone elsewhere (no open redirect).
+    The query is rebuilt from its parsed parameters, so only plain, encoded text goes back into the page."""
+    if not value or len(value) > BACK_MAX_LENGTH:
+        return ""
+    if not url_has_allowed_host_and_scheme(value, allowed_hosts=set()):
+        return ""
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc or parts.path != reverse("jobs:list"):
+        return ""
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "back"])
+    return parts.path + (f"?{query}" if query else "")
 
 
 def job_list(request):
@@ -110,6 +142,7 @@ def job_list(request):
         "locations": locations,
         "selected": {"q": q, "roles": roles, "stages": stages, "industries": industries, "location": location},
         "filters_active": bool(q or roles or stages or industries or location),
+        "back": list_address(request),  # job links carry it, so "← All jobs" comes back to this list (#130)
         # Which of these jobs I already saved, so their button says "Saved" instead of "Save" (issue #28).
         "saved_job_ids": saved_job_ids(request.user),
     })
@@ -132,11 +165,16 @@ def job_detail(request, pk):
     similar = list(similar[:3])
     # The banner's "Description · Stage · Location" line (#77); parts the company doesn't have are left out.
     banner_meta = [part for part in (company.description, company.get_stage_display(), company.location) if part]
+    # "← All jobs" returns to the list you came from, at this job (#130); opened directly, it goes to /jobs/.
+    # Links to other jobs below pass the same ?back=… along, so the back link still leads to that list.
+    back = safe_back(request.GET.get("back", ""))
     return render(request, "jobs/job_detail.html", {
         "job": job,
         "banner_meta": banner_meta,
         "more_here": more_here,
         "similar": similar,
+        "back": back,
+        "back_url": f"{back}#job-{job.pk}" if back else reverse("jobs:list"),
         # "At a glance" (AI summary of the description): shown if up to date; otherwise the page asks for one in
         # the background (job_glance below) and shows the full description meanwhile.
         "glance": job.glance if at_a_glance.glance_is_current(job) else None,

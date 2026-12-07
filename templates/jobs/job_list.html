@@ -118,7 +118,7 @@
               {% include "includes/logo.html" with company=job.company size=44 %}
             </div>
             <div class="job-row-main">
-              <h2 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h2>
+              <h2 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}?back={{ back|urlencode:'' }}">{{ job.title }}</a></h2>
               {% if reasons %}<p class="match-line">{% icon "check" 14 %} Matches you: {{ reasons|join:" · " }}</p>{% endif %}
               <p class="job-row-company">
                 <a class="company-link" href="{% url 'jobs:company_detail' job.company.pk %}">{{ job.company.name }}</a>{% if job.company.description %} · {{ job.company.description }}{% endif %}
