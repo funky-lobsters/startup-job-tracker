@@ -35,7 +35,10 @@ SCHEMA = {
         "type": "object",
         "properties": {
             "role_types": _enum_list(ROLE_KEYS, "Role types they want. product, operations, strategy (incl. chief of "
-                                     "staff, bizops, founder's associate), vc_investing, other. Empty if not said."),
+                                     "staff, bizops, founder's associate), vc_investing, finance (incl. FP&A, "
+                                     "accounting, strategic finance), growth_marketing (incl. growth, brand, content), "
+                                     "sales_bd (incl. business development, partnerships, account executive), "
+                                     "other. Empty if not said."),
             "industries": _enum_list(INDUSTRY_KEYS, "Industries they mention or clearly imply. Empty if not said."),
             "stages": _enum_list(STAGE_KEYS, "Company stages: pre_seed, seed, series_a, series_b_plus. 'Early-stage' "
                                  "means pre_seed, seed and series_a. Empty if not said."),

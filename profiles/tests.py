@@ -299,7 +299,7 @@ class ToggleChipTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "Nothing picked yet")
         self.assertNotContains(page, 'aria-pressed="true"')
-        self.assertContains(page, 'aria-pressed="false"', count=5 + 10 + 4)  # every role, industry and stage
+        self.assertContains(page, 'aria-pressed="false"', count=8 + 10 + 4)  # every role (8 since #95), industry and stage
         self.assertContains(page, 'id="toggle-location-input"')
         self.assertContains(page, 'id="toggle-keyword-input"')
         self.post(action="add", kind="role", value="operations")

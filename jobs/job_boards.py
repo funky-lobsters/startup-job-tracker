@@ -512,45 +512,74 @@ def _has(text, *patterns):
 
 TECHNICAL = (r"\bengineer", r"\bengineering\b", r"\bdeveloper\b", r"\bscientist\b", r"\bdesigner\b", r"\bdesign\b",
              r"\bresearch(er)?\b", r"\barchitect\b", r"\btechnician\b", r"\bdevops\b", r"\bsre\b",
-             r"\bmachine learning\b", r"\bml\b", r"\binfrastructure\b", r"\bsecurity\b", r"\bit\b")
+             r"\bmachine learning\b", r"\bml\b", r"\binfrastructure\b", r"\bsecurity\b", r"\bit\b",
+             r"\bmember of (the )?technical staff\b")
 
+_Role = Job.RoleType
 
-SALES_AND_MARKETING = (r"\bsales\b", r"\baccount (executive|manager|director|lead)\b", r"\bsdr\b", r"\bbdr\b",
-                       r"\bcustomer (success|experience|activation)\b", r"\bmarketing\b", r"\bpartner(ship)?s?\b",
-                       r"\bconsultant\b", r"\bcounsel\b")
+# Role rules for business titles (issue #95), checked from top to bottom: the first rule with a matching word wins.
+# Each rule is (role, words that put a title in it, words that stop this rule from applying). Specific phrases come
+# before general words, so for example:
+#   "Product Marketing Manager"           -> Growth / Marketing (not Product)
+#   "Senior Recruiter - Sales"            -> Other (a recruiting job, not a sales job)
+#   "Account Executive | Strategic"       -> Sales / BD ("Strategic" means big customers, not a strategy job)
+#   "Channel Partner Manager, Accounting" -> Sales / BD ("Accounting" is the kind of customer, not the job)
+#   "Associate, GTM Finance"              -> Finance
+#   "Growth Lead, New Product"            -> Growth / Marketing
+# All words are matched as whole words (\b), so "people" doesn't match "peoplesoft" and "pr" doesn't match "product".
+ROLE_RULES = (
+    (_Role.PRODUCT, (r"\bproduct (manager|management|lead|owner|director)\b",
+                     r"\b(head|director|vp|vice president|chief|group) of product\b", r"\bproduct\b.*\b(manager|lead)\b"),
+     (r"\bmarketing\b", r"\bpartnerships?\b", r"\bcounsel\b")),
+    # Strategy jobs that name another team: "Strategy & Operations", "Chief of Staff, Sales", "BizOps".
+    (_Role.STRATEGY, (r"\bchief of staff\b", r"\bstrategy (&|and) op(eration)?s\b", r"\bbiz ?ops\b",
+                      r"\bbusiness operations\b", r"\bfounder'?s associate\b"), ()),
+    # Jobs whose other words would mislead: recruiting and people teams ("Talent Partner, GTM"), lawyers
+    # ("Product Counsel"), customer success ("Customer Success Manager, Strategic") and outside consultants
+    # ("Technical Consultant, Workday Financial Planning").
+    (_Role.OTHER, (r"\brecruit(er|ers|ing)\b", r"\btalent\b", r"\bpeople\b", r"\bhuman resources\b", r"\bcounsel\b",
+                   r"\bcustomer (success|experience|activation)\b", r"\bconsultants?\b"), ()),
+    # Operations teams named after another team: "Sales Operations Lead", "Revenue Operations".
+    (_Role.OPERATIONS, (r"\b(sales|revenue|marketing|gtm|go[- ]to[- ]market) op(eration)?s\b", r"\brev ?ops\b"), ()),
+    (_Role.GROWTH_MARKETING, (r"\bmarket(ing|er|ers)\b", r"\bhead of brand\b",
+                              r"\bbrand (manager|marketing|lead|director|strategy|strategist)\b",
+                              r"\bcreative (lead|director)\b", r"\bcommunications\b", r"\bcomms\b",
+                              r"\bpublic relations\b", r"\bpr\b", r"\bcontent\b", r"\bcommunity\b", r"\bsocial media\b",
+                              r"\bseo\b", r"\bdemand gen(eration)?\b"), ()),
+    (_Role.SALES_BD, (r"\bsales\b", r"\baccount (executive|manager|director|lead)s?\b",
+                      r"\b(ae|sdr|bdr)\b", r"\bbusiness development\b", r"\bbiz ?dev\b", r"\bpartnerships?\b",
+                      r"\bpartner (manager|development|account)\b", r"\bchannel\b", r"\balliances?\b",
+                      r"\brelationship manager\b", r"\benablement\b"), ()),
+    (_Role.VC_INVESTING, (r"\binvestment (associate|analyst|team|manager|professional|partner)\b",
+                          r"\bventure (capital|partner|fellow|associate)\b", r"\binvesting\b", r"\binvestors?\b",
+                          r"\bportfolio (operations|manager|support)\b", r"\bdeal ?flow\b", r"\bprivate equity\b",
+                          r"\boperating partner\b"), ()),
+    (_Role.FINANCE, (r"\bfinance\b", r"\bfp&a\b", r"\bfinancial (analyst|analysis|planning|reporting|controller|operations)\b",
+                     r"\baccounting\b", r"\baccountant\b", r"\bcontroller\b", r"\bcomptroller\b", r"\btax\b",
+                     r"\baudit(or)?\b", r"\btreasury\b", r"\bpayroll\b", r"\bcfo\b", r"\bbookkeep(er|ing)\b",
+                     r"\bcredit (analyst|risk|manager)\b", r"\bunderwrit(er|ing)\b",
+                     r"\baccounts (payable|receivable)\b"), ()),
+    (_Role.STRATEGY, (r"\bstrateg(y|ic|ist)\b", r"\bcorporate development\b", r"\bcorp ?dev\b", r"\bm&a\b"), ()),
+    (_Role.OPERATIONS, (r"\boperations\b", r"\bops\b", r"\bprogram manager\b", r"\bsupply chain\b", r"\blogistics\b",
+                        r"\bimplementation\b", r"\bprocurement\b", r"\bworkplace\b", r"\bfacilities\b"), ()),
+    (_Role.GROWTH_MARKETING, (r"\bgrowth\b",), ()),
+    (_Role.SALES_BD, (r"\bgo[- ]to[- ]market\b", r"\bgtm\b"), ()),
+    # Other business roles we still import (they may suit an MBA), shown as "Other".
+    (_Role.OTHER, (r"\bfinancial\b", r"\bpartners?\b", r"\bpolicy\b", r"\banalyst\b", r"\bassociate\b",
+                   r"\bmanager\b", r"\blead\b", r"\bhead of\b", r"\badvisor\b"), ()),
+)
 
 
 def classify_role(title, department=""):
     """Our role type for a job title, or None for roles we don't import by default (engineering, design, ...).
 
-    Simple keyword checks on the title, in this order (the first match wins):
-    1. engineering / design / research titles are skipped;
-    2. Product ("Product Manager", "Head of Product");
-    3. sales, marketing, partnerships and customer roles are "Other", even when they say "Strategic"
-       (as in "Account Executive | Strategic", which means big customers, not a strategy job);
-    4. VC / Investing, then Strategy, then Operations;
-    5. other business roles (finance, people, recruiting, analysts, ...) are "Other"; anything else is skipped.
+    Simple whole-word checks on the title: engineering / design / research titles are skipped (None); then the
+    first rule in ROLE_RULES that matches gives the role. Titles that match no rule are skipped too.
     """
     text = f" {title.lower()} "
     if _has(text, *TECHNICAL):
         return None
-    if _has(text, r"\bproduct (manager|management|lead|owner)\b", r"\b(head|director|vp|vice president) of product\b",
-            r"\bproduct\b.*\b(manager|lead)\b") and not _has(text, r"\bproduct marketing\b", r"\bpartnerships?\b", r"\bcounsel\b"):
-        return Job.RoleType.PRODUCT
-    if _has(text, *SALES_AND_MARKETING):
-        return Job.RoleType.OTHER
-    if _has(text, r"\binvestment (associate|analyst|team|manager|professional|partner)\b", r"\bventure (capital|partner|fellow|associate)\b",
-            r"\binvesting\b", r"\binvestor\b", r"\bportfolio (operations|manager|support)\b", r"\bdeal ?flow\b"):
-        return Job.RoleType.VC_INVESTING
-    if _has(text, r"\bstrateg(y|ic|ist)\b", r"\bchief of staff\b", r"\bcorporate development\b", r"\bcorp ?dev\b",
-            r"\bbiz ?ops\b", r"\bbusiness operations\b", r"\bfounder'?s associate\b", r"\bfp&a\b"):
-        return Job.RoleType.STRATEGY
-    if _has(text, r"\boperations\b", r"\bops\b", r"\bprogram manager\b", r"\bsupply chain\b", r"\blogistics\b",
-            r"\bimplementation\b"):
-        return Job.RoleType.OPERATIONS
-    if _has(text, r"\bgrowth\b", r"\bbusiness development\b", r"\bfinance\b", r"\bfinancial\b", r"\baccounting\b",
-            r"\brecruit(er|ing)\b", r"\btalent\b", r"\bpeople\b", r"\bcommunications\b", r"\bcontent\b",
-            r"\bcommunity\b", r"\bgo[- ]to[- ]market\b", r"\bgtm\b", r"\bpolicy\b", r"\banalyst\b", r"\bassociate\b",
-            r"\bmanager\b", r"\blead\b", r"\bhead of\b", r"\badvisor\b"):
-        return Job.RoleType.OTHER
+    for role, words, unless in ROLE_RULES:
+        if _has(text, *words) and not _has(text, *unless):
+            return role
     return None
