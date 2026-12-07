@@ -21,8 +21,9 @@
     <aside class="sidebar">
       <a class="wordmark" href="{% url 'home' %}">Prospect</a>
       <nav class="side-nav" aria-label="Main menu">
+        {% saved_jobs_count as saved_count %}
         {% for section, label, url_name in nav_items %}
-          <a class="nav-item" href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{% icon section %}{{ label }}</a>
+          <a class="nav-item" href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{% icon section %}{{ label }}{% if section == "tracker" and saved_count %}<span class="nav-badge"><span class="visually-hidden">: </span>{{ saved_count }}</span>{% endif %}</a>
         {% endfor %}
       </nav>
       <div class="side-account">

@@ -1,6 +1,12 @@
 {% load prospect %}{# Phones and tablets: the five main pages, fixed to the bottom of the screen (issue #70). #}
+{# "Saved jobs" is too long for a tab, so it reads "Saved" there; screen readers still hear "Saved jobs" (and the count). #}
+{% saved_jobs_count as saved_count %}
 <nav class="tabbar" aria-label="Main menu">
   {% for section, label, url_name in nav_items %}
-    <a href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{% icon section 22 %}<span>{{ label }}</span></a>
+    {% if section == "tracker" %}
+      <a href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %} aria-label="{{ label }}{% if saved_count %}: {{ saved_count }}{% endif %}"><span class="tab-icon">{% icon section 22 %}{% if saved_count %}<span class="nav-badge" aria-hidden="true">{{ saved_count }}</span>{% endif %}</span><span>Saved</span></a>
+    {% else %}
+      <a href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{% icon section 22 %}<span>{{ label }}</span></a>
+    {% endif %}
   {% endfor %}
 </nav>

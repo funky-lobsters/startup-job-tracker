@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load prospect %}
 
-{% block title %}My Tracker · Prospect{% endblock %}
+{% block title %}Saved jobs · Prospect{% endblock %}
 
 {% block content %}
   {% comment %}
@@ -11,8 +11,8 @@
   {% endcomment %}
   <div class="page-head page-head-split">
     <div>
-      <h1>My Tracker</h1>
-      <p class="page-sub">{{ saved_jobs|length }} saved job{{ saved_jobs|length|pluralize }}. Drag a card to another column, or use its menu, to update where you are.</p>
+      <h1>Saved jobs</h1>
+      <p class="page-sub">Track each one from saved → applied → interviewing: drag its card to another column, or use its menu.</p>
     </div>
     <a class="button-outline" href="{% url 'jobs:list' %}">{% icon "search" 16 %} Find more jobs</a>
   </div>
@@ -69,9 +69,9 @@
     </div>
   {% else %}
     <div class="empty-card" id="empty-tracker">
-      <p>You haven't saved any jobs yet. <a class="link-accent" href="{% url 'jobs:list' %}">Browse jobs</a> and click
-        <strong>Save</strong> on the ones you like. They land here in <strong>Saved</strong>, and you move them along as you
-        apply, interview and hear back.</p>
+      <p>You haven't saved any jobs yet. On <a class="link-accent" href="{% url 'jobs:list' %}">Jobs</a>, click the
+        <strong>Save</strong> bookmark button on the ones you like. They show up here,
+        and you move them along as you apply, interview and hear back.</p>
     </div>
   {% endif %}
 

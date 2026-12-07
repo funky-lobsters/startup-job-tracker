@@ -179,3 +179,28 @@ class StatsTests(TestCase):
         self.assertEqual(sources["law.yale.edu"]["thanks"], {"impressions": 1, "clicks": 0})
         self.assertEqual(sources["som.yale.edu"]["thanks"], {"impressions": 1, "clicks": 1})
         self.assertEqual(sources["som.yale.edu"]["kudos"], {"impressions": 0, "clicks": 0})
+
+    def test_stats_breakdown_by_day_in_new_york_time(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        def visit(variant, clicked, when_utc):
+            v = Visitor.objects.create(variant=variant, source="direct")
+            # created_at is set automatically on create, so move it to the time we want afterwards.
+            Visitor.objects.filter(pk=v.pk).update(created_at=when_utc, clicked_at=when_utc if clicked else None)
+
+        dec6_late = datetime(2026, 12, 7, 3, 0, tzinfo=dt_timezone.utc)  # 10pm Dec 6 in New Haven
+        dec7 = datetime(2026, 12, 7, 15, 0, tzinfo=dt_timezone.utc)
+        visit("kudos", True, dec6_late)
+        visit("thanks", False, dec6_late)
+        visit("kudos", True, dec7)
+        visit("kudos", False, dec7)
+
+        days = self.client.get(STATS).json()["days"]
+        self.assertEqual(list(days), ["2026-12-06", "2026-12-07"])
+        self.assertEqual(days["2026-12-06"]["kudos"], {"impressions": 1, "clicks": 1})
+        self.assertEqual(days["2026-12-06"]["thanks"], {"impressions": 1, "clicks": 0})
+        self.assertEqual(days["2026-12-07"]["kudos"], {"impressions": 2, "clicks": 1})
+        self.assertEqual(days["2026-12-07"]["thanks"], {"impressions": 0, "clicks": 0})
+
+    def test_stats_days_is_empty_with_no_visitors(self):
+        self.assertEqual(self.client.get(STATS).json()["days"], {})

@@ -66,3 +66,27 @@ def clean_description(value):
     from jobs.html_clean import clean_html
 
     return mark_safe(clean_html(value))
+
+
+@register.simple_tag(takes_context=True)
+def saved_jobs_count(context):
+    """How many jobs the logged-in user saved, for the badge on the "Saved jobs" menu item.
+    Use: {% saved_jobs_count as saved_count %}. Logged out: 0, without asking the database.
+    Reuses what the page already loaded (`saved_jobs_total` from the Saved jobs page, or `saved_job_ids` for the Save
+    buttons, which holds all of the user's saved jobs); otherwise one COUNT query, at most once per page."""
+    user = context.get("user")
+    if user is None or not user.is_authenticated:
+        return 0
+    if "saved_jobs_total" in context:
+        return context["saved_jobs_total"]
+    if context.get("saved_job_ids") is not None:
+        return len(context["saved_job_ids"])
+    request = context.get("request")
+    count = getattr(request, "_saved_jobs_count", None)
+    if count is None:
+        from tracker.models import SavedJob
+
+        count = SavedJob.objects.filter(user=user).count()
+        if request is not None:
+            request._saved_jobs_count = count
+    return count
