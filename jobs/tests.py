@@ -307,8 +307,9 @@ class CompanyPageTests(TestCase):
         for i in range(5):
             make_job(f"Role {i}", company=f"Extra Co {i}")
         self.client.force_login(self.user)
-        # Session + user + industries for the chips + one query for companies with their job counts + the total.
-        with self.assertNumQueries(5):
+        # Session + user + industries for the chips + one query for companies with their job counts + the total
+        # + how many jobs I saved (the "Saved jobs" menu badge).
+        with self.assertNumQueries(6):
             self.client.get("/companies/")
 
     def test_detail_shows_company_info_and_its_jobs_newest_first(self):
@@ -735,7 +736,7 @@ class JobPageDesignTests(TestCase):
         SavedJob.objects.create(user=user, job=self.job)
         self.client.force_login(user)
         html = self.client.get(self.url).content.decode()
-        self.assertIn("Saved · open tracker", html)
+        self.assertIn("Saved · view saved jobs", html)
         self.assertNotIn(f'action="{reverse("tracker:save", args=[self.job.pk])}"', html)
 
     def test_logged_out_save_goes_to_sign_up_and_back(self):

@@ -1329,3 +1329,14 @@ nav.pager .pager-step { margin: 0; }
   nav.pager .pager-numbers { display: none; }
   .pager-where { display: inline; }
 }
+
+/* ---- 19. Saved jobs badge: how many jobs you saved, next to "Saved jobs" in the menu ---------------------------- */
+.nav-badge {
+  display: inline-grid; place-items: center;
+  min-width: 20px; height: 20px; padding: 0 6px; margin-left: auto;
+  border-radius: 999px; background: var(--p-blue); color: var(--p-white);
+  font: 600 12px/1 var(--p-font); font-variant-numeric: tabular-nums;
+}
+.float-links .nav-badge { margin-left: 6px; }
+.tab-icon { position: relative; display: inline-flex; }
+.tabbar .nav-badge { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }

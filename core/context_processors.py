@@ -14,12 +14,13 @@ NAV_SECTIONS = {
 
 
 # The five menu items, in order: (section and icon name, label, URL name).
+# "tracker" is labelled "Saved jobs" so students know where their saved jobs are; the URL stays /tracker/.
 NAV_ITEMS = [
     ("home", "Home", "home"),
     ("jobs", "Jobs", "jobs:list"),
     ("companies", "Companies", "jobs:company_list"),
     ("for_you", "For you", "recommendations:list"),
-    ("tracker", "Tracker", "tracker:list"),
+    ("tracker", "Saved jobs", "tracker:list"),
 ]
 
 

@@ -123,7 +123,7 @@ class TrackerPageTests(TrackerTestCase):
 
     def test_nav_has_tracker_link(self):
         response = self.client.get(reverse("jobs:list"))
-        self.assertRegex(response.content.decode(), rf'href="{reverse("tracker:list")}"[^>]*>.*?Tracker</a>')
+        self.assertRegex(response.content.decode(), rf'href="{reverse("tracker:list")}"[^>]*>.*?Saved jobs')
 
     def test_logged_out_visitor_is_sent_to_login(self):
         self.client.logout()
@@ -259,3 +259,107 @@ class TrackerDesignTests(TestCase):
         response = self.client.get(reverse("tracker:list"))
         self.assertContains(response, 'class="empty-card" id="empty-tracker"')
         self.assertContains(response, "you move them along as you")
+
+
+class SavedJobsLabelTests(TrackerTestCase):
+    """Students couldn't find their saved jobs: the menu, page and messages now all say "Saved jobs"."""
+
+    def saved_job_queries(self, path):
+        """The SQL of every query on the saved jobs table while loading `path`."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get(path)
+        return [q["sql"] for q in queries.captured_queries if "tracker_savedjob" in q["sql"]]
+
+    def test_menu_says_saved_jobs_not_tracker(self):
+        html = self.client.get(reverse("jobs:company_list")).content.decode()
+        sidebar = html.split('<nav class="side-nav"', 1)[1].split("</nav>", 1)[0]
+        tabbar = html.split('<nav class="tabbar"', 1)[1].split("</nav>", 1)[0]
+        self.assertRegex(sidebar, rf'href="{reverse("tracker:list")}"[^>]*>.*?Saved jobs')
+        self.assertNotIn("Tracker", sidebar + tabbar)
+        # The phone tab bar is tight: it shows "Saved", and screen readers hear "Saved jobs".
+        self.assertIn('aria-label="Saved jobs"', tabbar)
+        self.assertIn("<span>Saved</span>", tabbar)
+
+    def test_home_menu_says_saved_jobs(self):
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertRegex(html, rf'href="{reverse("tracker:list")}">Saved jobs')
+        self.assertNotIn(">Tracker<", html)
+
+    def test_badge_shows_how_many_jobs_i_saved(self):
+        for job in [self.pm, self.ops]:
+            SavedJob.objects.create(user=self.me, job=job)
+        SavedJob.objects.create(user=self.other, job=self.pm)  # someone else's doesn't count
+        for name in ["jobs:company_list", "jobs:list", "tracker:list", "home"]:
+            with self.subTest(page=name):
+                html = self.client.get(reverse(name)).content.decode()
+                self.assertIn('<span class="nav-badge"><span class="visually-hidden">: </span>2</span>', html)
+        tabbar = html.split('<nav class="tabbar"', 1)[1].split("</nav>", 1)[0]
+        self.assertIn('aria-label="Saved jobs: 2"', tabbar)
+        self.assertIn('<span class="nav-badge" aria-hidden="true">2</span>', tabbar)
+
+    def test_no_badge_with_nothing_saved(self):
+        self.assertNotContains(self.client.get(reverse("jobs:company_list")), "nav-badge")
+
+    def test_no_badge_and_no_saved_jobs_query_when_logged_out(self):
+        SavedJob.objects.create(user=self.me, job=self.pm)
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("jobs:company_list")), "nav-badge")
+        self.assertEqual(self.saved_job_queries(reverse("jobs:company_list")), [])
+
+    def test_badge_costs_at_most_one_count_query(self):
+        SavedJob.objects.create(user=self.me, job=self.pm)
+        # A page that doesn't load saved jobs itself: exactly one COUNT for the badge (sidebar and tab bar share it).
+        queries = self.saved_job_queries(reverse("jobs:company_list"))
+        self.assertEqual(len(queries), 1)
+        self.assertIn("COUNT(", queries[0].upper())
+        # Pages that already load my saved jobs (Save buttons, the Saved jobs page) reuse them: no extra query.
+        for name in ["jobs:list", "tracker:list", "home"]:
+            with self.subTest(page=name):
+                self.assertFalse(any("COUNT(" in sql.upper() for sql in self.saved_job_queries(reverse(name))))
+
+    def test_page_title_heading_and_subtitle(self):
+        response = self.client.get(reverse("tracker:list"))
+        self.assertContains(response, "<title>Saved jobs · Prospect</title>")
+        self.assertContains(response, "<h1>Saved jobs</h1>")
+        self.assertContains(response, "Track each one from saved → applied → interviewing")
+        self.assertNotContains(response, "Tracker")
+
+    def test_save_message_links_to_saved_jobs(self):
+        response = self.save(self.pm, next=reverse("jobs:list"))
+        response = self.client.get(response["Location"])
+        self.assertContains(
+            response,
+            f'Saved “Product Manager”. <a href="{reverse("tracker:list")}">View your saved jobs</a>',
+        )
+
+    def test_save_message_escapes_the_job_title(self):
+        sneaky = Job.objects.create(
+            company=self.pm.company, title="<script>alert(1)</script>", location="Remote",
+            posted_date=date(2026, 11, 8), apply_url="https://lanternfish-labs.example.com/careers/x",
+        )
+        response = self.save(sneaky, next=reverse("jobs:list"))
+        html = self.client.get(response["Location"]).content.decode()
+        self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertIn(
+            f'Saved “&lt;script&gt;alert(1)&lt;/script&gt;”. <a href="{reverse("tracker:list")}">View your saved jobs</a>',
+            html,
+        )
+
+    def test_remove_message_says_saved_jobs(self):
+        saved = SavedJob.objects.create(user=self.me, job=self.pm)
+        response = self.client.post(reverse("tracker:remove", args=[saved.pk]), follow=True)
+        self.assertContains(response, "Removed “Product Manager” from your saved jobs.")
+
+    def test_saved_buttons_point_to_saved_jobs(self):
+        SavedJob.objects.create(user=self.me, job=self.pm)
+        self.assertContains(self.client.get(reverse("jobs:list")),
+                            'aria-label="Saved: Product Manager. View your saved jobs"')
+        self.assertContains(self.client.get(reverse("jobs:detail", args=[self.pm.pk])), "Saved · view saved jobs")
+
+    def test_empty_page_says_how_to_save_and_links_to_jobs(self):
+        response = self.client.get(reverse("tracker:list"))
+        self.assertContains(response, f'On <a class="link-accent" href="{reverse("jobs:list")}">Jobs</a>, click the')
+        self.assertContains(response, "<strong>Save</strong> bookmark button")
