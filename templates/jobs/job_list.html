@@ -100,10 +100,10 @@
     </script>
 
     {% if personalised %}
-      {# AI-personalised board: "For you" (matches first) or every job. Keeps the search and filters. #}
+      {# AI-personalised board: "For you" (matches first) or every job. Keeps the search and filters, starts on page 1. #}
       <nav class="view-tabs" aria-label="Which jobs">
-        <a href="?{% for key, value in request.GET.lists %}{% if key != 'view' %}{% for v in value %}{{ key }}={{ v|urlencode }}&amp;{% endfor %}{% endif %}{% endfor %}"{% if view == "for-you" %} aria-current="page"{% endif %}>For you <span>{{ match_count }} match{{ match_count|pluralize:"es" }}</span></a>
-        <a href="?{% for key, value in request.GET.lists %}{% if key != 'view' %}{% for v in value %}{{ key }}={{ v|urlencode }}&amp;{% endfor %}{% endif %}{% endfor %}view=all"{% if view == "all" %} aria-current="page"{% endif %}>All jobs</a>
+        <a href="{% querystring view=None page=None %}"{% if view == "for-you" %} aria-current="page"{% endif %}>For you <span>{{ match_count }} match{{ match_count|pluralize:"es" }}</span></a>
+        <a href="{% querystring view="all" page=None %}"{% if view == "all" %} aria-current="page"{% endif %}>All jobs</a>
         <a class="view-tabs-edit" href="{% url 'profiles:edit' %}">{% icon "edit" 14 %} My search</a>
       </nav>
     {% elif user.is_authenticated %}
@@ -136,6 +136,34 @@
           </article>
         {% endfor %}
       </div>
+      {% if page_obj.has_other_pages %}
+        {% comment %}
+          30 jobs per page (#99). Plain links that keep the search, filters and tab (the querystring tag copies the
+          address and only changes ?page=), so they work without JavaScript and a page can be shared. On phones the
+          numbers give way to "Page 2 of 11" between Previous and Next.
+        {% endcomment %}
+        <nav class="pager" aria-label="More jobs">
+          {% if page_obj.has_previous %}
+            <a class="button-outline pager-step" rel="prev" href="{% querystring page=page_obj.previous_page_number %}">&larr; Previous</a>
+          {% endif %}
+          <ol class="pager-numbers">
+            {% for number in page_numbers %}
+              {% if number == page_obj.paginator.ELLIPSIS %}
+                <li class="pager-gap" aria-hidden="true">&hellip;</li>
+              {% elif number == page_obj.number %}
+                <li><a class="chip is-selected" href="{% querystring page=number %}" aria-current="page">{{ number }}</a></li>
+              {% else %}
+                <li><a class="chip" href="{% querystring page=number %}" aria-label="Page {{ number }}">{{ number }}</a></li>
+              {% endif %}
+            {% endfor %}
+          </ol>
+          <span class="pager-where">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}
+            <a class="button-outline pager-step" rel="next" href="{% querystring page=page_obj.next_page_number %}">Next &rarr;</a>
+          {% endif %}
+        </nav>
+        <p class="pager-summary">Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}</p>
+      {% endif %}
     {% else %}
       <div class="empty-state">
         {% if filters_active %}

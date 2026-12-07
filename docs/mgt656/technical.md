@@ -82,3 +82,32 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 - **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
   by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
   staging), and the look of pages in a real browser (checked by hand on phone and desktop).
+
+## Performance: Jobs page pagination (#99)
+
+- **Problem:** `/jobs/` drew every open job on one page (302 on staging on Dec 7), so each visit built and sent about half a
+  megabyte of HTML. The database side was already fine (jobs and companies in one query).
+- **What we changed:** the Jobs page shows 30 jobs at a time with numbered pages (Previous · 1 2 3 … 11 · Next; on phones
+  "Page 2 of 11"). Search, filters and the For you / All jobs tab are applied to *all* jobs first (For you ranks all of
+  them), then the page is cut, so the counts ("302 open roles") still cover every match. The page links keep the search
+  and filters, and Save brings you back to the same page and job. The list query also skips each job's long description
+  and AI summary, which only the job's own page shows. Logo images keep `loading="lazy"` and now say their size.
+- **Measured (logged-out `/jobs/`, time until the first byte of the page arrives):**
+
+  | Where | Before | After |
+  |---|---|---|
+  | Staging (Render free plan + Neon), Dec 7, 6 warm requests | 1.09–1.31 s, 540 KB HTML (22 KB compressed) | _measure after merge with the same command_ |
+  | Laptop, scratch SQLite copy with 330 jobs, median of 15 | 44 ms, 568 KB HTML | 7.5 ms, 64 KB HTML |
+
+  Command used on staging (read-only):
+  `curl -s -o /dev/null -w '%{time_starttransfer} %{size_download}\n' https://funky-lobsters-staging.onrender.com/jobs/`
+  (run several times, ignoring the first request, which may be waking the site up).
+- **Queries:** still 3 for a logged-out visitor and 7 when logged in, whether there are 3 jobs or 90, on any page.
+  A test checks this (`jobs/test_pagination.py`, `JobsPageQueryCountTests`).
+- **Not done, and why:** caching the logged-out page. After pagination the page is cheap to build. A cached copy is
+  shared between visitors, so we'd have to make sure no per-visitor part (one-time messages, anything for a logged-in
+  person) could ever end up in it, for a small gain: on Render's free plan each server process has its own small
+  memory cache that empties whenever the site sleeps.
+- **Waking up (#69):** on Render, `seed` (including the job import over the network for every company with a careers
+  page, and fetching logos to pick house colours for companies that don't have one yet) runs *before* the web server
+  starts, so the first visitor after a sleep waits for it on top of Render's own wake-up. Left for #69.

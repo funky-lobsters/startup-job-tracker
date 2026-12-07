@@ -1,3 +1,4 @@
+from django.core.paginator import Paginator
 from django.db.models import Case, Count, Q, When
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
@@ -30,6 +31,7 @@ def saved_job_ids(user):
 
 
 SEARCH_MAX_WORDS = 8  # a pasted paragraph shouldn't turn into dozens of database conditions
+JOBS_PER_PAGE = 30  # the Jobs page shows 30 at a time (#99): all 300+ at once was ~0.5 MB of HTML and ~1 s on staging
 
 
 def picked(request, name, allowed):
@@ -48,10 +50,14 @@ def job_list(request):
     - ?industry=…&industry=…: the company's industry; several can be picked. Only industries with open jobs show.
     - ?location=<place>: one place from the dropdown, e.g. new-york or remote (#117). A place matches every spelling
       of it ("New York, NY", "New York City (Remote)", multi-city lists...); see jobs/locations.py.
+    - ?page=<n>: 30 jobs per page (#99). Every matching job is filtered (and, on "For you", ranked) first, then the
+      page is cut, so the counts cover all matches. A page number that's out of range or not a number never errors.
     Search and filters combine (a job must match all of them) and live in the address, so a link can be shared.
     Public: logged-out visitors can browse too (#71).
     """
-    jobs = Job.objects.open().select_related("company")  # open jobs only; one query for jobs and their companies
+    # Open jobs only; one query for the jobs and their companies. The long description and the AI summary are only
+    # shown on the job's own page, so they're left out here (they are most of the data for 300+ jobs).
+    jobs = Job.objects.open().select_related("company").defer("description", "glance")
     location_counts = {
         row["location"]: row["n"] for row in Job.objects.open().values("location").annotate(n=Count("id")).order_by()
     }
@@ -88,10 +94,13 @@ def job_list(request):
     else:
         rows = [(job, match(job, profile)[1]) for job in jobs]
     match_count = sum(1 for job, _ in rows if match(job, profile)[0] >= GOOD_MATCH) if profile else 0
+    page = Paginator(rows, JOBS_PER_PAGE).get_page(request.GET.get("page"))  # not a number: page 1; too big: last
 
     return render(request, "jobs/job_list.html", {
-        "jobs": jobs,
-        "rows": rows,
+        "jobs": jobs,  # every matching job (for the counts); only this page's rows are shown
+        "rows": page.object_list,
+        "page_obj": page,
+        "page_numbers": page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1),
         "view": view,
         "personalised": profile is not None,
         "match_count": match_count,

@@ -5,5 +5,5 @@
   placeholder globe (under 32px, for sites it doesn't know), the image removes itself and the letter shows.
 {% endcomment %}<span class="logo-tile logo-{{ size|default:44 }}" aria-hidden="true">
   <span class="logo-initial">{{ company.initial }}</span>
-  {% if company.logo_src %}<img src="{{ company.logo_src }}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="if (this.naturalWidth < 32) this.remove()" onerror="this.remove()">{% endif %}
+  {% if company.logo_src %}<img src="{{ company.logo_src }}" alt="" width="{{ size|default:44 }}" height="{{ size|default:44 }}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if (this.naturalWidth < 32) this.remove()" onerror="this.remove()">{% endif %}
 </span>
