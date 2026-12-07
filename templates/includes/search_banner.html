@@ -1,3 +1,3 @@
 {% load prospect %}
-{# Issue #131: on Home and Jobs, for logged-in students who haven't said what they're looking for yet. #}
-<p class="personalise-hint">{% icon "search" 16 %} <a class="link-accent" href="{% url 'profiles:edit' %}">Tell us what you&rsquo;re looking for to see your best matches first</a></p>
+{# Issue #131: on Home and Jobs, for logged-in students whose search isn't set up (jobs/views.py show_search_banner). #}
+<p class="personalise-hint">{% icon "search" 16 %} <a class="link-accent" href="{% url 'profiles:edit' %}">{% if show_search_banner == "pick" %}Pick a few preferences to see your best matches first{% else %}Tell us what you&rsquo;re looking for to see your best matches first{% endif %}</a></p>

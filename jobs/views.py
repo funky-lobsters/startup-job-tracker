@@ -29,9 +29,17 @@ def search_profile(user):
 
 
 def show_search_banner(user, profile):
-    """Issue #131: logged-in students who haven't said what they're looking for yet (no sentence, no chips) see a small
-    banner on Home and Jobs inviting them to. `profile` is their profile from own_profile(), so no extra query."""
-    return user.is_authenticated and not (profile is not None and profile.has_search)
+    """Issue #131: which small banner Home and Jobs show, if any. `profile` comes from own_profile(): no extra query.
+
+    - "ask": logged in, but they haven't said what they're looking for yet (no sentence, no chips);
+    - "pick": they wrote a sentence but have no chips (the AI couldn't read it, or they removed every chip), so there
+      is nothing to match jobs against yet;
+    - "": logged out, or their search is set up (Jobs shows the "My search" tabs instead)."""
+    if not user.is_authenticated:
+        return ""
+    if profile is None or not profile.has_search:
+        return "ask"
+    return "" if profile.is_personalised else "pick"
 
 
 def saved_job_ids(user):
