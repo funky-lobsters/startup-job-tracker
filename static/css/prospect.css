@@ -1280,14 +1280,6 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .understood-head .text-link { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; padding: 6px 10px; border: 0; background: none; color: var(--p-blue); font-size: 14px; }
 .about-quote { margin: 14px 0 8px; padding: 0 0 0 14px; border-left: 3px solid var(--p-blue); font-size: 18px; line-height: 1.5; color: var(--p-body); }
 .understood-sub { margin: 0 0 16px; font-size: 14px; color: var(--p-grey); }
-.search-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
-.search-chip { display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 4px 4px 4px 14px; border-radius: 99px; background: var(--p-well); font-size: 15px; font-weight: 500; list-style: none; }
-.search-chip.chip-role { background: #E8EEF6; color: var(--p-blue); }
-.search-chip.chip-industry { background: #E6F4EC; color: #12693A; }
-.search-chip.chip-stage { background: #FFF2D8; color: #7F4E00; }
-.search-chip form { margin: 0; }
-.search-chip button { width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 13px; line-height: 1; opacity: .65; }
-.search-chip button:hover { background: rgba(0,0,0,.06); opacity: 1; }
 .view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
 .view-tabs a { padding: 8px 14px; border-radius: 99px; color: var(--p-grey); font-weight: 600; font-size: 15px; text-decoration: none; }
 .view-tabs a span { font-weight: 400; }
@@ -1323,7 +1315,7 @@ nav.pager .pager-step { margin: 0; }
   .pager-where { display: inline; }
 }
 
-/* ---- 19. My search: toggle chips (profiles/edit.html + profiles/_toggle_group.html) ----------------------------- */
+/* ---- 20. My search: toggle chips (profiles/edit.html + profiles/_toggle_group.html) ----------------------------- */
 /* One block per group (Role, Industry, Stage, City, Keywords), every option visible as a chip you tap to switch on or
    off. Picked = filled in the group's colour (role blue, industry green, stage amber, city and keywords grey) with a
    tick; not picked = white with an outline. Phones: label above the chips, 44px tap targets. */
@@ -1353,7 +1345,11 @@ button.toggle-chip {
 .toggle-chip.toggle-typed { padding-right: 12px; }
 .toggle-x { font-size: 12px; opacity: .65; }
 .toggle-typed:hover .toggle-x { opacity: 1; }
-.toggle-group[aria-busy="true"] .toggle-chip { cursor: progress; }
+/* While a tap is being saved (the script sets data-busy, not aria-busy, which gets Pico's spinner), other taps wait. */
+#toggle-groups[data-busy] { cursor: progress; }
+#toggle-groups[data-busy] > * { pointer-events: none; }
+/* Belt and braces: never let Pico's aria-busy spinner become a cell of the label | chips grid. */
+.toggle-group[aria-busy="true"]::before, #toggle-groups[aria-busy="true"]::before { content: none; display: none; }
 /* City and keywords: a pill-shaped text box; Enter adds. The small "Add" button is there for touch and screen readers. */
 .toggle-add { display: flex; align-items: center; gap: 6px; flex: 1 1 18rem; max-width: 24rem; margin: 0; }
 .toggle-add input[type="text"] { flex: 1 1 auto; min-width: 0; height: 40px; margin: 0; padding: 8px 16px; border-radius: 999px; font-size: 16px; }

@@ -6,7 +6,7 @@
 <div class="toggle-group toggle-{{ group.kind }}" id="toggle-{{ group.kind }}">
   <h3 class="toggle-label" id="toggle-{{ group.kind }}-label">{{ group.label }}</h3>
   <div class="toggle-body">
-    {% if group.options or group.values %}<ul class="toggle-chips">
+    {% if group.options or group.values %}<ul class="toggle-chips" aria-labelledby="toggle-{{ group.kind }}-label">
       {% if group.options %}
         {% for value, label, selected in group.options %}
           <li><form method="post" class="toggle-form">{% csrf_token %}

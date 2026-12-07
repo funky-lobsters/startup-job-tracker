@@ -16,6 +16,7 @@ from recommendations.ai import AIError
 
 from .models import Profile
 from .understand import MAX_KEYWORDS, MAX_LOCATIONS, SCHEMA, build_messages, parse_preferences
+from .views import _save_one_kind, change_chip
 
 User = get_user_model()
 PASSWORD = "s3cure-pass-123"
@@ -234,6 +235,62 @@ class ToggleChipTests(TestCase):
         self.post(action="remove", kind="keyword", value="word 0")
         self.post(action="add", kind="keyword", value="b2b")
         self.assertIn("b2b", self.fresh().keywords)
+
+    def test_filling_a_group_is_announced(self):
+        for i in range(MAX_LOCATIONS - 2):  # New York is already there
+            self.post(action="add", kind="location", value=f"City {i}")
+        answer = self.post(json=True, action="add", kind="location", value="Austin").json()
+        self.assertEqual(answer["changed"], True)
+        self.assertEqual(answer["message"], "Added Austin. That’s the most we keep. Remove one to add another.")
+        self.assertNotIn('name="value" maxlength', answer["html"])  # the text box disappears ...
+        self.assertIn("That&rsquo;s the most we keep", answer["html"])  # ... and the note replaces it
+        answer = self.post(json=True, action="remove", kind="location", value="Austin").json()
+        self.assertEqual(answer["message"], "Removed Austin")
+        self.assertIn('id="toggle-location-input"', answer["html"])
+
+    def test_two_saves_at_once_on_different_groups_both_stick(self):
+        """Render runs 2 workers: a Role tap and a Stage tap can each load the profile before the other saves.
+        Each request saves only its own field, so neither wipes out the other."""
+        first, second = self.fresh(), self.fresh()  # both loaded before either saves
+        self.assertTrue(change_chip(first, "add", "role", "operations"))
+        _save_one_kind(first, "role")
+        self.assertTrue(change_chip(second, "add", "stage", "series_a"))
+        _save_one_kind(second, "stage")
+        third = self.fresh()
+        self.assertTrue(change_chip(third, "add", "location", "Boston"))
+        _save_one_kind(third, "location")
+        stale = Profile.objects.get(pk=self.profile.pk)
+        Profile.objects.filter(pk=self.profile.pk).update(keywords=["equity", "B2B"])  # saved meanwhile elsewhere
+        self.assertTrue(change_chip(stale, "add", "industry", "climate"))
+        _save_one_kind(stale, "industry")
+        profile = self.fresh()
+        self.assertEqual(profile.preferred_role_types, ["product", "operations"])
+        self.assertEqual(profile.preferred_stages, ["seed", "series_a"])
+        self.assertEqual(profile.preferred_locations, "New York, Boston")
+        self.assertEqual(profile.preferred_industries, ["fintech", "climate"])
+        self.assertEqual(profile.keywords, ["equity", "B2B"])
+
+    def test_first_chip_ever_creates_the_profile(self):
+        newcomer = User.objects.create_user(email="new@example.com", password=PASSWORD)
+        self.client.force_login(newcomer)
+        answer = self.post(json=True, action="add", kind="role", value="product").json()
+        self.assertEqual(answer["message"], "Added Product")
+        self.assertEqual(Profile.objects.get(user=newcomer).preferred_role_types, ["product"])
+
+    def test_each_chip_list_is_named_after_its_group(self):
+        page = self.client.get(self.url)
+        for kind, label in [("role", "Role"), ("industry", "Industry"), ("stage", "Stage"), ("location", "City"),
+                            ("keyword", "Keywords")]:
+            self.assertContains(page, f'<h3 class="toggle-label" id="toggle-{kind}-label">{label}</h3>')
+            self.assertContains(page, f'<ul class="toggle-chips" aria-labelledby="toggle-{kind}-label">')
+
+    def test_script_waits_for_each_save_and_leaves_focus_alone_if_you_moved_on(self):
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('groups.setAttribute("data-busy", "")', html)  # one save at a time for the whole page
+        self.assertIn('if (groups.hasAttribute("data-busy")) return;', html)
+        self.assertNotIn('setAttribute("aria-busy"', html)  # Pico would draw a spinner into the grid
+        self.assertIn("group.contains(active)", html)
+        self.assertIn("if (restore) {", html)
 
     def test_page_works_with_no_chips(self):
         Profile.objects.filter(pk=self.profile.pk).update(

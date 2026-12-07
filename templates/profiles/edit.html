@@ -74,9 +74,11 @@
           var form = event.target, group = form.closest(".toggle-group");
           if (!group) return;
           event.preventDefault();
-          if (group.getAttribute("aria-busy") === "true") return;  // one change at a time per group
+          // One change at a time for the whole page, so two saves never cross. (A data attribute, not aria-busy:
+          // Pico draws a spinner on anything aria-busy, which would push the chips around.)
+          if (groups.hasAttribute("data-busy")) return;
           var data = new FormData(form), typed = form.classList.contains("toggle-add") || !!form.querySelector(".toggle-typed");
-          group.setAttribute("aria-busy", "true");
+          groups.setAttribute("data-busy", "");
           // Same address as the page. (Not form.action: the hidden field named "action" hides that property.)
           fetch(form.getAttribute("action") || window.location.pathname, { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
             .then(function (response) {
@@ -88,19 +90,26 @@
               var holder = document.createElement("div");
               holder.innerHTML = answer.html.trim();
               var fresh = holder.firstElementChild;
+              // Only put focus back if it was in this group (or nowhere): if you've moved on, it stays where you are.
+              var active = document.activeElement;
+              var restore = !active || active === document.body || group.contains(active);
               group.replaceWith(fresh);
-              // Keyboard focus goes back to the same chip, or to the text box for cities and keywords.
-              var target = typed ? fresh.querySelector("input[type=text]") : null;
-              if (!target) {
-                var same = fresh.querySelector('input[name=value][value="' + CSS.escape(data.get("value") || "") + '"]');
-                target = same ? same.form.querySelector("button") : fresh.querySelector("button");
+              groups.removeAttribute("data-busy");
+              if (restore) {
+                // The same chip, or the text box for cities and keywords.
+                var target = typed ? fresh.querySelector("input[type=text]") : null;
+                if (!target) {
+                  var same = fresh.querySelector('input[name=value][value="' + CSS.escape(data.get("value") || "") + '"]');
+                  target = same ? same.form.querySelector("button") : fresh.querySelector("button");
+                }
+                if (target) target.focus();
               }
-              if (target) target.focus();
               status.textContent = "";
               setTimeout(function () { status.textContent = answer.message || ""; }, 50);  // so a repeat is read again
             })
             .catch(function () {
-              if (form.isConnected) { group.removeAttribute("aria-busy"); form.submit(); }  // the normal way
+              groups.removeAttribute("data-busy");
+              if (form.isConnected) form.submit();  // the normal way
               else window.location.reload();
             });
         });

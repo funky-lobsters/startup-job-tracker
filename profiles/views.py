@@ -89,7 +89,7 @@ def edit_profile(request):
             kind, value = request.POST.get("kind", ""), request.POST.get("value", "")
             changed = change_chip(profile, action, kind, value)
             if changed:
-                profile.save()
+                _save_one_kind(profile, kind)
             message = _change_message(profile, action, kind, value, changed)
             if "application/json" in request.headers.get("Accept", ""):
                 if kind not in KINDS:
@@ -111,6 +111,15 @@ def edit_profile(request):
     })
 
 
+def _save_one_kind(profile, kind):
+    """Save only the field that changed. Two taps on different groups can be on their way at the same time (Render runs
+    2 workers); saving the whole profile would let the second one write back the first one's old value."""
+    if profile.pk is None:
+        profile.save()  # first change ever: the profile doesn't exist yet
+    else:
+        profile.save(update_fields=[KINDS[kind][0], "updated_at"])
+
+
 def _change_message(profile, action, kind, value, changed):
     """A short sentence about what just happened ("Added Fintech", "Removed Seed"), read out to screen readers."""
     if kind not in KINDS:
@@ -119,7 +128,10 @@ def _change_message(profile, action, kind, value, changed):
     group = GROUPS[kind]
     label = dict(choices).get(value, value) if choices else " ".join(value.split())[:group["maxlength"]]
     if changed:
-        return f"{'Added' if action == 'add' else 'Removed'} {label}"
+        message = f"{'Added' if action == 'add' else 'Removed'} {label}"
+        if action == "add" and "limit" in group and len(_chosen(profile, kind)) >= group["limit"]:
+            message += ". That’s the most we keep. Remove one to add another."  # the text box disappears now
+        return message
     chosen = _chosen(profile, kind)
     already = value in chosen if choices else label.lower() in (v.lower() for v in chosen)
     if action == "add" and already:
