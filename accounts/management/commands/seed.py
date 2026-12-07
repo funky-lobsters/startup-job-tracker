@@ -20,7 +20,8 @@ Time limit (issue #69): Render waits for seed before the site answers, so the jo
 total budget of SEED_IMPORT_SECONDS (default 30). After it, no new company or logo is started; the ones left over are
 listed and get their turn on the next start (longest-waiting first) or in the daily "Refresh startups" GitHub Action,
 which has no limit. Each web request made from seed also gives up after 8 seconds (jobs/job_boards.py,
-QUICK_TIMEOUT_SECONDS; the standalone `import_jobs` keeps 20), and logos that couldn't be read before are not retried here.
+QUICK_TIMEOUT_SECONDS; the standalone `import_jobs` keeps 20), and a logo that couldn't be read is retried here only
+after a week.
 """
 
 import os
@@ -77,8 +78,8 @@ class Command(BaseCommand):
         except Exception as error:
             self.stderr.write(self.style.WARNING(f"Real job import skipped ({type(error).__name__}: {error})."))
         try:
-            # New companies get their house colour from their logo (issue #73). Only companies never tried before
-            # (a logo that can't be read isn't retried on every start), within what's left of the time limit.
+            # New companies get their house colour from their logo (issue #73). Only companies never tried, or not for a
+            # week (a logo that can't be read isn't retried on every start), within what's left of the time limit.
             call_command("pick_brand_tints", new_only=True, max_seconds=seconds_left(),
                          stdout=self.stdout, stderr=self.stderr)
         except Exception as error:

@@ -2,20 +2,25 @@
 
 Only companies without a colour are changed, so colours the team typed in the admin are kept. `--all` re-picks every
 company. A company whose logo can't be read is skipped with a warning (it shows the neutral grey) and is tried again
-next time the command runs on its own (the daily "Refresh startups" GitHub Action does that).
+next time the command runs on its own (the daily "Refresh startups" GitHub Action does that), and by seed once a week.
 
 Seed runs this after the job import while the app starts, with two options that keep the start quick (issue #69):
-  --new-only         only companies whose logo was never tried (a logo that can't be read isn't retried every start)
+  --new-only         only companies whose logo was never tried, or last tried over a week ago (oldest first), so a
+                     logo that can't be read isn't retried on every start but still gets another chance
   --max-seconds 20   stop starting new logos after this many seconds; the rest are listed and wait for a later run
 """
 
 import time
+from datetime import timedelta
 
 from django.core.management.base import BaseCommand
+from django.db.models import F, Q
 from django.utils import timezone
 
 from jobs.models import Company
 from jobs.tints import TintError, pick_tint
+
+RETRY_AFTER = timedelta(days=7)  # with --new-only, a logo that couldn't be read is tried again after a week
 
 
 class Command(BaseCommand):
@@ -24,7 +29,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--all", action="store_true", help="Re-pick every company, also ones that have a colour.")
         parser.add_argument("--new-only", action="store_true",
-                            help="Only companies whose logo was never tried before (used while the app starts).")
+                            help="Only companies whose logo was never tried, or not for a week (used while the app starts).")
         parser.add_argument("--max-seconds", type=float, default=None,
                             help="Stop starting new logos after this many seconds.")
 
@@ -33,7 +38,9 @@ class Command(BaseCommand):
         if not options["all"]:
             companies = companies.filter(brand_tint="")
         if options["new_only"]:
-            companies = companies.filter(brand_tint_tried_at__isnull=True)
+            companies = companies.filter(
+                Q(brand_tint_tried_at__isnull=True) | Q(brand_tint_tried_at__lt=timezone.now() - RETRY_AFTER)
+            ).order_by(F("brand_tint_tried_at").asc(nulls_first=True), "name")
         deadline = None if options["max_seconds"] is None else time.monotonic() + options["max_seconds"]
         picked = skipped = 0
         left_for_later = []

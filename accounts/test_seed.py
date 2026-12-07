@@ -222,6 +222,30 @@ class SeedTimeLimitTests(TestCase):
         self.assertFalse(Company.objects.filter(brand_tint="", brand_tint_tried_at__isnull=True)
                          .exclude(website="").exists())
 
+    def test_seed_retries_a_failed_logo_after_a_week_oldest_first(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from jobs.models import Company
+
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("no network in tests")):
+            run_seed()  # every logo fails once
+        now = timezone.now()
+        Company.objects.filter(name="Ramp").update(brand_tint_tried_at=now - timedelta(days=8))
+        Company.objects.filter(name="Linear").update(brand_tint_tried_at=now - timedelta(days=30))
+        Company.objects.filter(name="Hex").update(brand_tint_tried_at=now - timedelta(days=6))  # not a week yet
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("still no logo")) as fetch_image:
+            run_seed()
+        urls = [call.args[0] for call in fetch_image.call_args_list]
+        self.assertEqual(len(urls), 2)
+        self.assertIn("linear.app", urls[0])  # waited longest, so it goes first
+        self.assertIn("ramp.com", urls[1])
+        ramp = Company.objects.get(name="Ramp")
+        self.assertGreater(ramp.brand_tint_tried_at, now - timedelta(minutes=1))  # tried again: next retry in a week
+
     @override_settings(SEED_IMPORT_SECONDS=0)
     def test_zero_seconds_skips_all_network_work(self):
         with patch(self.FETCH_JOBS) as fetch_jobs, patch(self.FETCH_IMAGE) as fetch_image:
