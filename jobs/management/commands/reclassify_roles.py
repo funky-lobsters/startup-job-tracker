@@ -24,6 +24,9 @@ from jobs.job_boards import classify_role
 from jobs.models import Job
 
 
+# Used by migration jobs/0008 (resort_imported_jobs), which passes a queryset of the *historical* Job model.
+# Keep this signature, and only use fields that model has (source, title, department, role_type), or old
+# migrations will break when a new database is set up.
 def reclassify(jobs, dry_run=False):
     """Re-sort the imported jobs in `jobs` (a queryset) from their titles. Returns a Counter of
     (old role, new role) -> number of jobs moved. Only the role_type field is written."""

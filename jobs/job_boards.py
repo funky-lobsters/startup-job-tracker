@@ -544,29 +544,38 @@ ROLE_RULES = (
     (_Role.GROWTH_MARKETING, (r"\bmarket(ing|er|ers)\b", r"\bhead of brand\b",
                               r"\bbrand (manager|marketing|lead|director|strategy|strategist)\b",
                               r"\bcreative (lead|director)\b", r"\bcommunications\b", r"\bcomms\b",
-                              r"\bpublic relations\b", r"\bpr\b", r"\bcontent\b", r"\bcommunity\b", r"\bsocial media\b",
+                              r"\bpublic relations\b", r"\bhead of pr\b",
+                              r"\bpr (manager|lead|director|specialist|associate)\b",  # not "San Juan, PR"
+                              r"\bcontent (marketing|strategy|strategist|lead|manager|writer|creator)\b",
+                              r"\bcommunity (manager|lead|marketing|builder)\b", r"\bsocial media\b",
                               r"\bseo\b", r"\bdemand gen(eration)?\b"), ()),
     (_Role.SALES_BD, (r"\bsales\b", r"\baccount (executive|manager|director|lead)s?\b",
                       r"\b(ae|sdr|bdr)\b", r"\bbusiness development\b", r"\bbiz ?dev\b", r"\bpartnerships?\b",
                       r"\bpartner (manager|development|account)\b", r"\bchannel\b", r"\balliances?\b",
-                      r"\brelationship manager\b", r"\benablement\b"), ()),
+                      r"\brelationship manager\b",
+                      # Enablement only for sales teams, not "Clinical Enablement Lead".
+                      r"\b(sales|revenue|gtm|go[- ]to[- ]market|partner) enablement\b"), ()),
     (_Role.VC_INVESTING, (r"\binvestment (associate|analyst|team|manager|professional|partner)\b",
                           r"\bventure (capital|partner|fellow|associate)\b", r"\binvesting\b", r"\binvestors?\b",
                           r"\bportfolio (operations|manager|support)\b", r"\bdeal ?flow\b", r"\bprivate equity\b",
-                          r"\boperating partner\b"), ()),
-    (_Role.FINANCE, (r"\bfinance\b", r"\bfp&a\b", r"\bfinancial (analyst|analysis|planning|reporting|controller|operations)\b",
+                          r"\boperating partner\b", r"\bvc\b", r"\bgrowth equity\b", r"\bgrowth investments?\b",
+                          r"\binvestments? (associate|analyst|team)\b", r"\bventures?\b"),
+     (r"\binvestor relations\b",)),  # investor relations is a finance job: see the next rule
+    (_Role.FINANCE, (r"\bfinance\b", r"\bfp&a\b",
+                     r"\bfinancial (analyst|analysis|planning|reporting|controller|operations)\b",
                      r"\baccounting\b", r"\baccountant\b", r"\bcontroller\b", r"\bcomptroller\b", r"\btax\b",
-                     r"\baudit(or)?\b", r"\btreasury\b", r"\bpayroll\b", r"\bcfo\b", r"\bbookkeep(er|ing)\b",
-                     r"\bcredit (analyst|risk|manager)\b", r"\bunderwrit(er|ing)\b",
-                     r"\baccounts (payable|receivable)\b"), ()),
+                     r"\baudit(or)?\b", r"\btreasury\b", r"\bpayroll\b", r"\bcfo\b", r"\bchief financial officer\b",
+                     r"\bbookkeep(er|ing)\b", r"\bcredit (analyst|risk|manager)\b", r"\bunderwrit(er|ing)\b",
+                     r"\baccounts (payable|receivable)\b", r"\binvestor relations\b"), ()),
     (_Role.STRATEGY, (r"\bstrateg(y|ic|ist)\b", r"\bcorporate development\b", r"\bcorp ?dev\b", r"\bm&a\b"), ()),
     (_Role.OPERATIONS, (r"\boperations\b", r"\bops\b", r"\bprogram manager\b", r"\bsupply chain\b", r"\blogistics\b",
                         r"\bimplementation\b", r"\bprocurement\b", r"\bworkplace\b", r"\bfacilities\b"), ()),
     (_Role.GROWTH_MARKETING, (r"\bgrowth\b",), ()),
     (_Role.SALES_BD, (r"\bgo[- ]to[- ]market\b", r"\bgtm\b"), ()),
     # Other business roles we still import (they may suit an MBA), shown as "Other".
-    (_Role.OTHER, (r"\bfinancial\b", r"\bpartners?\b", r"\bpolicy\b", r"\banalyst\b", r"\bassociate\b",
-                   r"\bmanager\b", r"\blead\b", r"\bhead of\b", r"\badvisor\b"), ()),
+    # ("Content Moderator" and "Community Health Worker" land here, not in Growth / Marketing.)
+    (_Role.OTHER, (r"\bfinancial\b", r"\bcontent\b", r"\bcommunity\b", r"\bpartners?\b", r"\bpolicy\b",
+                   r"\banalyst\b", r"\bassociate\b", r"\bmanager\b", r"\blead\b", r"\bhead of\b", r"\badvisor\b"), ()),
 )
 
 

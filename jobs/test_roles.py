@@ -73,6 +73,34 @@ class ClassifyRoleIssue95Tests(SimpleTestCase):
             "Investment Associate": Role.VC_INVESTING,
         })
 
+    def test_vc_and_finance_titles_from_the_review(self):
+        self.check({
+            "Growth Equity Associate": Role.VC_INVESTING,    # not Growth / Marketing
+            "Associate, Growth Investments": Role.VC_INVESTING,
+            "VC Associate": Role.VC_INVESTING,
+            "Investments Associate": Role.VC_INVESTING,
+            "Associate, Ventures": Role.VC_INVESTING,
+            "Investor Relations Manager": Role.FINANCE,      # a finance job, not investing
+            "Head of Investor Relations": Role.FINANCE,
+            "Chief Financial Officer": Role.FINANCE,
+        })
+
+    def test_no_growth_or_sales_false_positives(self):
+        self.check({
+            "Content Moderator": Role.OTHER,
+            "Community Health Worker": Role.OTHER,
+            "Operations Manager - San Juan, PR": Role.OPERATIONS,  # Puerto Rico, not public relations
+            "Operations Manager - San Juan PR": Role.OPERATIONS,
+            "Clinical Enablement Lead": Role.OTHER,          # not a sales enablement job
+            # The narrow phrases still work:
+            "Content Strategist": Role.GROWTH_MARKETING,
+            "Community Manager": Role.GROWTH_MARKETING,
+            "PR Manager": Role.GROWTH_MARKETING,
+            "PR & Communications Lead": Role.GROWTH_MARKETING,
+            "Sales Enablement Manager": Role.SALES_BD,
+            "GTM enablement manager": Role.SALES_BD,
+        })
+
     def test_design_and_technical_titles_are_still_skipped(self):
         for title in ["Product Designer", "Brand Designer", "Marketing Engineer",
                       "Member of Technical Staff - Product (Growth)", "Sales Engineer"]:
