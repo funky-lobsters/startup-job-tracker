@@ -13,14 +13,25 @@ from .locations import place_options, places_in, resolve_place
 from .models import Company, Job
 
 
-def search_profile(user):
-    """The logged-in person's profile if it has preferences to match jobs against (AI-personalised board), else None."""
+def own_profile(user):
+    """The logged-in person's profile, or None (logged out, or never saved one). One query; none when logged out."""
     if not user.is_authenticated:
         return None
     from profiles.models import Profile
 
-    profile = Profile.objects.filter(user=user).first()
+    return Profile.objects.filter(user=user).first()
+
+
+def search_profile(user):
+    """The logged-in person's profile if it has preferences to match jobs against (AI-personalised board), else None."""
+    profile = own_profile(user)
     return profile if profile is not None and profile.is_personalised else None
+
+
+def show_search_banner(user, profile):
+    """Issue #131: logged-in students who haven't said what they're looking for yet (no sentence, no chips) see a small
+    banner on Home and Jobs inviting them to. `profile` is their profile from own_profile(), so no extra query."""
+    return user.is_authenticated and not (profile is not None and profile.has_search)
 
 
 def saved_job_ids(user):
@@ -84,7 +95,8 @@ def job_list(request):
 
     # AI-personalised board: with a search profile, "For you" (best matches first, with the reasons) is the default
     # view; ?view=all shows every job newest first. Ranking is plain code over the open jobs: no AI call here.
-    profile = search_profile(request.user)
+    mine = own_profile(request.user)  # loaded once: for the ranking and for the "tell us" banner (#131)
+    profile = mine if mine is not None and mine.is_personalised else None
     view = "all" if profile is None or request.GET.get("view") == "all" else "for-you"
     jobs = list(jobs)
     if location:
@@ -103,6 +115,7 @@ def job_list(request):
         "page_numbers": page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1),
         "view": view,
         "personalised": profile is not None,
+        "show_search_banner": show_search_banner(request.user, mine),
         "match_count": match_count,
         "role_choices": Job.RoleType.choices,
         "stage_choices": Company.Stage.choices,

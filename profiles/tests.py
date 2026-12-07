@@ -407,3 +407,57 @@ class MatchingTests(TestCase):
         response = self.client.get(reverse("jobs:detail", args=[self.best.pk]))
         self.assertContains(response, "Matches your search: Product · Fintech · Seed · New York · equity")
         self.assertNotContains(self.client.get(reverse("jobs:detail", args=[self.none.pk])), "Matches your search")
+
+
+BANNER = "Tell us what you&rsquo;re looking for to see your best matches first"
+
+
+class SearchBannerTests(TestCase):
+    """Issue #131: until students say what they're looking for, Home and Jobs invite them to (one banner per page)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(email="new@example.com", password=PASSWORD)
+        company = Company.objects.create(name="Acme", industry=Company.Industry.FINTECH)
+        Job.objects.create(company=company, title="Product Lead", role_type=Job.RoleType.PRODUCT,
+                           location="New York", posted_date=date(2026, 11, 1), apply_url="https://example.com/1")
+        self.pages = [reverse("home"), reverse("jobs:list")]
+
+    def assert_banner(self, shown):
+        for url in self.pages:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                if shown:
+                    self.assertContains(response, BANNER, count=1)
+                    self.assertContains(response, f'href="{reverse("profiles:edit")}"')
+                else:
+                    self.assertNotContains(response, BANNER)
+                self.assertContains(response, "personalise-hint", count=1 if shown else 0)  # never a second nudge
+
+    def test_logged_out_visitors_see_no_banner(self):
+        self.assert_banner(shown=False)
+
+    def test_shown_without_a_profile(self):
+        self.client.force_login(self.user)
+        self.assert_banner(shown=True)
+
+    def test_shown_with_an_empty_profile(self):
+        Profile.objects.create(user=self.user, background="MBA student")  # saved, but no sentence and no chips
+        self.client.force_login(self.user)
+        self.assert_banner(shown=True)
+
+    def test_hidden_once_they_wrote_a_sentence(self):
+        Profile.objects.create(user=self.user, about=SENTENCE)  # even if the AI couldn't read it yet
+        self.client.force_login(self.user)
+        self.assert_banner(shown=False)
+
+    def test_hidden_once_they_picked_any_chip(self):
+        Profile.objects.create(user=self.user, preferred_locations="Boston")
+        self.client.force_login(self.user)
+        self.assert_banner(shown=False)
+        self.assertContains(self.client.get(reverse("jobs:list")), "My search")  # the personalised tabs instead
+
+    def test_skip_link_only_on_the_first_question(self):
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("profiles:edit")), "Skip for now")
+        Profile.objects.create(user=self.user, about=SENTENCE)
+        self.assertNotContains(self.client.get(reverse("profiles:edit") + "?edit=1"), "Skip for now")

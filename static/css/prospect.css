@@ -1272,6 +1272,9 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .ask-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 13px; color: var(--p-grey); }
 .ask-examples .tag { font-weight: 400; }
 .ask-card button { display: inline-flex; align-items: center; gap: 8px; }
+.ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.ask-actions button { margin: 0; }
+.ask-skip { padding: 10px 4px; color: var(--p-grey); font-size: 15px; } /* "Skip for now" after sign-up (#131) */
 .ask-note { margin: 12px 0 0; font-size: 13px; color: var(--p-grey); }
 .understood { margin-top: 20px; }
 .understood-head { display: flex; justify-content: space-between; align-items: center; }
@@ -1287,6 +1290,8 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .view-tabs a:not([aria-current]):hover { background: var(--p-well); color: var(--p-ink); }
 .view-tabs .view-tabs-edit { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--p-blue); font-weight: 500; }
 .personalise-hint { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; padding: 12px 16px; border-radius: var(--p-radius); background: #E8EEF6; font-size: 15px; }
+.personalise-hint .icon { flex: none; }
+.home-sheet .personalise-hint { margin: 0 0 20px; } /* the same banner at the top of Home (#131) */
 .match-line { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--p-green); }
 .match-you { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -14px 0 24px; font-size: 14px; font-weight: 600; color: var(--p-green); }
 @media (max-width: 640px) {
