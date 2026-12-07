@@ -4,7 +4,8 @@ import os
 from django.db import connection
 from django.db.models import Count, Max, Q
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.templatetags.static import static
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
@@ -57,6 +58,12 @@ def home(request):
         "role_chips": [(value, label) for value, label in Job.RoleType.choices if value != Job.RoleType.OTHER],
         "saved_job_ids": saved_job_ids(request.user),
     })
+
+
+@require_safe
+def favicon(request):
+    """/favicon.ico (#96): browsers and bots ask for it even without a <link rel="icon">; send them our 32px icon."""
+    return redirect(static("img/favicon-32.png"))
 
 
 @never_cache

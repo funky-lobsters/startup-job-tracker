@@ -2,8 +2,9 @@
   A company's logo in a white rounded tile (issue #72).
   Use: {% include "includes/logo.html" with company=job.company size=44 %}   sizes: 30, 36, 44, 52, 64, 104
   The first letter of the name sits underneath; if the logo image fails to load, or is only Google's tiny
-  placeholder globe (under 32px, for sites it doesn't know), the image removes itself and the letter shows.
-{% endcomment %}<span class="logo-tile logo-{{ size|default:44 }}" aria-hidden="true">
+  placeholder globe (under 32px, for sites it doesn't know), the image removes itself and the letter shows,
+  on the company's house colour (#96, see Company.initial_tint).
+{% endcomment %}<span class="logo-tile logo-{{ size|default:44 }}" style="--initial-tint: {{ company.initial_tint }}" aria-hidden="true">
   <span class="logo-initial">{{ company.initial }}</span>
   {% if company.logo_src %}<img src="{{ company.logo_src }}" alt="" width="{{ size|default:44 }}" height="{{ size|default:44 }}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if (this.naturalWidth < 32) this.remove()" onerror="this.remove()">{% endif %}
 </span>

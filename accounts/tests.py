@@ -79,6 +79,13 @@ class LoginLogoutTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(self.client.get(reverse("home")), "You are logged in as")
 
+    def test_wrong_password_shows_our_own_wording(self):
+        # #96: not Django's "both fields may be case-sensitive" (our email login isn't).
+        response = self.client.post(reverse("login"), {"username": "member@example.com", "password": "wrong"})
+        self.assertEqual(response.context["form"].non_field_errors(), ["That email and password don't match."])
+        self.assertContains(response, "That email and password don&#x27;t match.")
+        self.assertNotContains(response, "case-sensitive")
+
     def test_logout(self):
         self.client.login(username="member@example.com", password=PASSWORD)
         response = self.client.post(reverse("logout"))

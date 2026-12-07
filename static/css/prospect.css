@@ -244,6 +244,8 @@ input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [t
   background: var(--p-white);
 }
 .topbar .wordmark { font-size: 20px; }
+/* 44px-tall touch areas for the small text links (#96); the negative margin keeps the bar's height. */
+.topbar .wordmark, .topbar .text-link { padding: 14px 0; margin: -14px 0; }
 .topbar-actions { display: flex; align-items: center; gap: 14px; }
 .topbar-actions > * { flex: none; }  /* never squeeze the buttons */
 .topbar-actions form { margin: 0; }
@@ -378,6 +380,8 @@ article.message { background: var(--p-well); border-color: var(--p-border); padd
   letter-spacing: -0.03em;
   color: var(--p-ink);
 }
+/* No usable logo (none, broken, or Google's placeholder globe): the letter on the company's house colour (#96). */
+.logo-tile:not(:has(img)) { background: var(--initial-tint, var(--p-tint-fallback)); }
 .logo-30 { --size: 30px; }
 .logo-36 { --size: 36px; }
 .logo-44 { --size: 44px; }
@@ -518,7 +522,10 @@ article > header.tinted { border-bottom-color: transparent; }
   color: var(--p-ink);
 }
 .search-well button { width: auto; margin: 0; padding: 17px 26px; border-radius: 12px; font-size: 15px; }
-.role-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+/* Role chips: small separate pills that fit their text (#96). Pico styles any role="group" as one joined bar
+   (stretched buttons, square inner corners), so undo that here. */
+.role-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: auto; margin: 16px 0 0; box-shadow: none; }
+.role-chips[role="group"] > .chip { flex: none; margin: 0; border-radius: 999px; }
 
 /* "Hiring now" ticker: a slow, endless sideways scroll (pure CSS). Pauses on hover; stands still for reduced motion. */
 .ticker {
@@ -574,6 +581,7 @@ article > header.tinted { border-bottom-color: transparent; }
 }
 .ticker-tile img { position: absolute; width: 22px; height: 22px; object-fit: contain; }
 .ticker-tile .logo-initial { font-size: 15px; }
+.ticker-tile.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }  /* no logo: as .logo-tile (#96) */
 .ticker-name { font: 600 15px var(--p-font-display); }
 .ticker-count { font: 500 13px var(--p-font); color: var(--p-green); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
@@ -647,7 +655,7 @@ article > header.tinted { border-bottom-color: transparent; }
   .ticker-count { font-size: 12px; }
   .latest { margin-top: 28px; }
   .section-head h2 { font-size: 22px; }
-  .section-head a { font-size: 14px; }
+  .section-head a { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; }  /* touch area (#96) */
   .job-cards { grid-template-columns: 1fr; gap: 0; }
   .job-card { flex-direction: row; align-items: center; gap: 12px; padding: 10px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--p-border); overflow: visible; }
   .job-card:hover { border-color: var(--p-border); }
@@ -1059,6 +1067,7 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .auth-card h1 { margin: 0 0 6px; font-size: 36px; line-height: 1; letter-spacing: -0.04em; }
 .auth-card .page-sub { margin-bottom: 24px; font-size: 15px; }
 .auth-switch { margin: 16px 0 0; font-size: 15px; }
+.auth-switch a { display: inline-block; padding: 13px 0; margin: -13px 0; }  /* 44px touch area, same layout (#96) */
 
 @media (max-width: 1023px) {
   .company-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1101,6 +1110,12 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .back-link { margin: 0 0 16px; font-size: 14px; }
 .back-link a { color: var(--p-grey); text-decoration: none; }
 .back-link a:hover { color: var(--p-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Phones: small text links get a 44px-tall touch area (#96): "← All jobs", the company's website link. */
+@media (max-width: 640px) {
+  .back-link { margin: -12px 0 4px; }  /* same spacing as before: the taller link takes up the difference */
+  .back-link a, .facts-foot a, .company-facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
+  .company-facts dd:has(a) { margin: -10px 0; }
+}
 .tag-industry { background: #E8EEF6; color: var(--p-blue); }
 .tag-yc { background: #FFF1E8; color: #B3480B; }  /* Y Combinator startups (issue #108) */
 .result-count { margin: 4px 0 10px; }
