@@ -13,19 +13,19 @@ Fake demo companies are only left out here; they stay in the database (removing 
 
 from django.db.models import Q
 
-from jobs.demo_data import COMPANIES as DEMO_COMPANIES
 from jobs.matching import rank
 from jobs.models import Job
 
-DEMO_COMPANY_NAMES = [name for name, *_ in DEMO_COMPANIES]
 # The demo companies' websites are made-up example.com addresses, e.g. https://quillstack.example.com
+# (jobs/demo_data.py always gives them one). Only the website counts, not the name: a real company that happens to
+# share a demo company's name (say a real "Quillstack" at quillstack.io) keeps its jobs.
 EXAMPLE_WEBSITE = r"^https?://([^/]*\.)?example\.com(:[0-9]+)?(/|$)"
 
 
 def real_companies(company="company"):
-    """A filter for jobs whose company is not one of the fake demo companies (by name or by example.com website).
+    """A filter for jobs whose company is not one of the fake demo companies (their website is on example.com).
     `company`: the path to the company from the model being filtered, e.g. "job__company" for saved picks."""
-    return ~Q(**{f"{company}__name__in": DEMO_COMPANY_NAMES}) & ~Q(**{f"{company}__website__iregex": EXAMPLE_WEBSITE})
+    return ~Q(**{f"{company}__website__iregex": EXAMPLE_WEBSITE})
 
 
 def real_open_jobs():

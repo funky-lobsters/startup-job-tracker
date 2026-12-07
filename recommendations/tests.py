@@ -627,11 +627,14 @@ class DemoCompaniesTests(RecommendationsTestCase):
         self.assertIn(f"id {self.real_job.id}: Real Role", prompt)
         self.assertIn(f"id {self.pm_job.id}: Product Manager", prompt)
 
-    def test_demo_company_by_name_is_excluded_even_without_example_website(self):
+    def test_real_company_sharing_a_demo_name_is_kept(self):
         from .candidates import real_open_jobs
 
-        Company.objects.filter(name="Quillstack").update(website="")
-        self.assertFalse(real_open_jobs().filter(company__name="Quillstack").exists())
+        # A real "Quillstack" (its own website, not example.com) keeps its jobs; only example.com marks a demo company.
+        Company.objects.filter(name="Quillstack").update(website="https://quillstack.io")
+        real_quillstack = real_open_jobs().filter(company__name="Quillstack")
+        self.assertEqual(real_quillstack.count(), 2)
+        self.assertFalse(real_open_jobs().filter(company__name="Tidewater Ventures").exists())
 
     @patch(CALL_AI)
     def test_ai_naming_a_demo_job_is_ignored(self, fake_ai):

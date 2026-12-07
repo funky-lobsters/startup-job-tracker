@@ -22,9 +22,10 @@ from .models import RecommendationSet, SavedRecommendation
 
 
 def profile_is_empty(profile):
-    """Nothing to pick for: no sentence and no chips. The old "background" and "skills" boxes no longer count: the
-    profile page stopped showing them (#113), so whatever is left in them is out of date and can't be edited."""
-    return not (profile.about.strip() or profile.is_personalised)
+    """Nothing to pick for: no sentence and no chips. Same rule as the "tell us what you're looking for" banner on Home
+    and Jobs (Profile.has_search, #131), so the two never disagree. "background" and "skills" alone don't count: the
+    profile page doesn't show them (#113); background is now only a summary the AI makes from the sentence."""
+    return not profile.has_search
 
 
 def load_inputs(user):

@@ -71,8 +71,9 @@ class AIError(Exception):
 
 
 def describe_profile(profile):
-    """The profile as the student sees it today (#113): their sentence and their chips. The old "background" and
-    "skills" boxes are left out: the profile page no longer shows them, so anything still in them is out of date."""
+    """The profile as the student sees it today (#113): their sentence and their chips. "background" is left out
+    because profiles/understand.py only derives it from the sentence, which is already sent; "skills" is no longer
+    shown or edited on the profile page, so the student can't see or fix what's in it."""
     return "\n".join(
         [
             f"What they are looking for, in their own words: {profile.about.strip() or '(not given)'}",
