@@ -40,11 +40,30 @@ REMOTE = ("remote", "Remote")
 _PATTERNS = [(key, label, re.compile(pattern, re.IGNORECASE)) for key, label, pattern in KNOWN_PLACES]
 _LABELS = {key: label for key, label, _ in KNOWN_PLACES} | {REMOTE[0]: REMOTE[1]}
 
+# Words job boards write where a location goes that are never places: work
+# arrangements and non-answers (issue #132). A piece of location text that is
+# exactly one of these gets no place, so the filter never shows them.
+_NEVER_PLACES = {
+    "hybrid",
+    "on-site",
+    "onsite",
+    "in-office",
+    "office",
+    "full-time",
+    "part-time",
+    "n/a",
+    "tbd",
+    "anywhere",
+}
+
 
 def _slug(text):
     """Address key for a place: "São Paulo" -> "sao-paulo". Empty for text with no letters or digits ("—")."""
     plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
+
+
+_NEVER_PLACE_SLUGS = {_slug(word) for word in _NEVER_PLACES}
 
 
 def _fallback_place(part):
@@ -54,6 +73,8 @@ def _fallback_place(part):
     if not base or re.search(r"\bremote\b", base, re.IGNORECASE):
         return None
     key = _slug(base)
+    if key in _NEVER_PLACE_SLUGS:
+        return None
     return (key, base) if key and key != REMOTE[0] else None
 
 
@@ -66,7 +87,10 @@ def places_in(location):
     # Pieces that name no known city still get a place of their own ("Hyderabad", "Europe (Remote)",
     # the "Paris" in "London or Paris"), so no job disappears from the filter.
     # Split on ";", "/", "|" and " or ", remembering which separator came before each piece.
-    pieces = re.split(r"(;|/|\||\s+or\s+)", text, flags=re.IGNORECASE)
+    # "/" between letters stays in the piece, so "N/A" is one piece, not "N" and "A" (issue #132).
+    # A two-letter state abbreviation before " or " ("Bend, OR or Boise") is not the word "or":
+    # a separator followed by another "or" is the state, so the split moves to the real word.
+    pieces = re.split(r"(;|(?<!\w)/|\||\s+or\s+(?!or\b))", text, flags=re.IGNORECASE)
     after_remote, separator = False, ""
     for i, part in enumerate(pieces):
         if i % 2:  # a separator

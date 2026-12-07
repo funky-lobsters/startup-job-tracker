@@ -869,3 +869,25 @@ class PlacesInTests(SimpleTestCase):
         self.assertEqual(set(places_in("Tampa Bay Area")), {"tampa-bay-area"})  # not San Francisco
         self.assertEqual(set(places_in("San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States")),
                          {"san-francisco", "new-york", "portland", "remote"})  # no "United States" place
+
+    def test_work_arrangement_words_never_reach_the_filter(self):
+        # Issue #132: words job boards write where a location goes that are not places.
+        from .locations import places_in
+        self.assertEqual(set(places_in("Remote/Hybrid")), {"remote"})
+        self.assertEqual(set(places_in("On-site / Hybrid")), set())
+        self.assertEqual(set(places_in("Full-time / Remote")), {"remote"})
+        self.assertEqual(set(places_in("In-office (NYC) | Hybrid")), {"new-york"})  # NYC is a real place; the arrangement words are not
+        self.assertEqual(set(places_in("Part-time / Onsite")), set())
+        self.assertEqual(set(places_in("Anywhere")), set())
+        self.assertEqual(set(places_in("TBD")), set())
+
+    def test_na_is_one_piece_and_not_a_place(self):
+        # Issue #132: "N/A" must not split into "N" and "A" places.
+        from .locations import places_in
+        self.assertEqual(set(places_in("N/A")), set())
+        self.assertEqual(set(places_in("N/A or Remote")), {"remote"})
+
+    def test_two_letter_state_before_or_is_not_the_word_or(self):
+        # Issue #132: the state "OR" in "Bend, OR or Boise, ID" is not the separator.
+        from .locations import places_in
+        self.assertEqual(set(places_in("Bend, OR or Boise, ID")), {"bend", "boise"})
