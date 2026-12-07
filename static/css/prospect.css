@@ -661,6 +661,7 @@ article > header.tinted { border-bottom-color: transparent; }
   .job-card:hover { border-color: var(--p-border); }
   .job-card-top { padding: 0; width: 44px; height: 44px; flex: none; border-radius: 11px; justify-content: center; }
   .job-card-top .logo-tile { --size: 30px; box-shadow: none; background: transparent; }
+  .job-card-top.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }  /* no logo: the letter on its house colour (#96) */
   .job-card-company { display: none; }
   .job-card-body { padding: 0; gap: 2px; min-width: 0; }
   .job-card-body h3 { font: 600 15px/1.25 var(--p-font-display); letter-spacing: -0.01em; }

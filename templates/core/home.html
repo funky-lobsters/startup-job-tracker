@@ -100,7 +100,7 @@
         <div class="job-cards">
           {% for job in newest_jobs %}
             <article class="job-card job" id="job-{{ job.pk }}">
-              <div class="job-card-top tinted" style="--tint: {{ job.company.tint }}">
+              <div class="job-card-top tinted" style="--tint: {{ job.company.tint }}; --initial-tint: {{ job.company.initial_tint }}">
                 {% include "includes/logo.html" with company=job.company size=44 %}
                 <div class="job-card-company">
                   <strong>{{ job.company.name }}</strong>

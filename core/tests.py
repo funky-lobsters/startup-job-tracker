@@ -293,6 +293,19 @@ class HomeNewestJobsTests(TestCase):
             jobs_page = self.client.get(href).content.decode()  # the Jobs list, with that role's chip switched on
             self.assertIn(f'name="role" value="{value}" checked>{label}', jobs_page, href)
 
+    def test_latest_job_cards_paint_a_missing_logo_in_the_house_colour_on_phones(self):
+        # #96 review: on phones the card's top shrinks to a 44px square (its tile is see-through), so the square itself
+        # takes the letter colour when there's no logo, as the tiles do everywhere else.
+        from django.contrib.staticfiles import finders
+
+        self.make_jobs(1)
+        html = self.client.get(reverse("home")).content.decode()
+        colour = self.company.initial_tint  # no house colour: a light colour from the name
+        self.assertIn(f'class="job-card-top tinted" style="--tint: #F4F6F9; --initial-tint: {colour}"', html)
+        with open(finders.find("css/prospect.css")) as f:
+            css = f.read()
+        self.assertIn(".job-card-top.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }", css)
+
     def test_hiring_now_ticker_lists_companies_with_open_job_counts(self):
         busy = Company.objects.create(name="Busy Co", brand_tint="#E6EFFC")
         self.make_jobs(3, company=busy)
