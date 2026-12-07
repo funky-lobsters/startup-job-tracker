@@ -67,24 +67,14 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   Then log in on staging, open **Jobs**, and filter by Strategy or Product: real roles at real
   startups, each with an **Apply** button that opens the company's own posting.
 
-## Testing strategy
+## Frontend and quality
 
-- **Where:** Django's test runner (`python manage.py test`), run by CI on every pull request. Tests use a throwaway SQLite
-  database, so they need no internet and no real database.
-- **What we test:**
-  - Each page's behaviour through Django's test client: status codes, what the page shows, login requirements.
-  - The graded A/B page in detail: impressions and clicks counted once per visitor, 50/50 assignment, traffic source taken
-    from the first visit's `Referer`, and the `/stats` JSON including `preferred`.
-  - The AI feature's parsing and safety rules: unknown, duplicate or extra job ids dropped; bad JSON and timeouts handled.
-  - The health check's ok and database-error cases (the database error is simulated).
-- **What we mock:** OpenRouter. Tests replace the network call with a fake answer, and the settings blank the API key during
-  tests, so a test can never reach the real AI. No test sends email or calls other outside services.
-- **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
-  by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
-  staging), and the look of pages in a real browser (checked by hand on phone and desktop).
-
-## Performance: Jobs page pagination (#99)
-
+### 6. Measured performance: Jobs page pagination
+- **What:** the Jobs page shows 30 jobs at a time instead of every open job, with before/after timings below.
+- **Files / PRs:** `jobs/views.py` (`job_list`), `templates/jobs/job_list.html`, `templates/includes/logo.html`,
+  `static/css/prospect.css` (section 18, the pager), tests in `jobs/test_pagination.py`; issue #99.
+- **See it working:** open https://funky-lobsters-staging.onrender.com/jobs/, scroll to the bottom and click **Next**
+  or a page number; pick a filter and see the page links keep it.
 - **Problem:** `/jobs/` drew every open job on one page (302 on staging on Dec 7), so each visit built and sent about half a
   megabyte of HTML. The database side was already fine (jobs and companies in one query).
 - **What we changed:** the Jobs page shows 30 jobs at a time with numbered pages (Previous · 1 2 3 … 11 · Next; on phones
@@ -111,3 +101,19 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 - **Waking up (#69):** on Render, `seed` (including the job import over the network for every company with a careers
   page, and fetching logos to pick house colours for companies that don't have one yet) runs *before* the web server
   starts, so the first visitor after a sleep waits for it on top of Render's own wake-up. Left for #69.
+
+## Testing strategy
+
+- **Where:** Django's test runner (`python manage.py test`), run by CI on every pull request. Tests use a throwaway SQLite
+  database, so they need no internet and no real database.
+- **What we test:**
+  - Each page's behaviour through Django's test client: status codes, what the page shows, login requirements.
+  - The graded A/B page in detail: impressions and clicks counted once per visitor, 50/50 assignment, traffic source taken
+    from the first visit's `Referer`, and the `/stats` JSON including `preferred`.
+  - The AI feature's parsing and safety rules: unknown, duplicate or extra job ids dropped; bad JSON and timeouts handled.
+  - The health check's ok and database-error cases (the database error is simulated).
+- **What we mock:** OpenRouter. Tests replace the network call with a fake answer, and the settings blank the API key during
+  tests, so a test can never reach the real AI. No test sends email or calls other outside services.
+- **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
+  by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
+  staging), and the look of pages in a real browser (checked by hand on phone and desktop).
