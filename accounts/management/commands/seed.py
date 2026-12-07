@@ -15,9 +15,16 @@ Real jobs (issue #67): after the accounts and demo data, it loads the real start
 runs `import_jobs` for them. Render runs seed on every start, so staging and production pick up new and closed jobs by
 themselves. A problem with the import is only a warning; it never stops seed or the site. Turn it off with
 `--skip-real-jobs` or SEED_IMPORTS_REAL_JOBS=false. It is always off in tests (no network).
+
+Time limit (issue #69): Render waits for seed before the site answers, so the job import and the logo colours share a
+total budget of SEED_IMPORT_SECONDS (default 30). After it, no new company or logo is started; the ones left over are
+listed and get their turn on the next start (longest-waiting first) or in the daily "Refresh startups" GitHub Action,
+which has no limit. Each web request made from seed also gives up after 8 seconds (jobs/job_boards.py,
+QUICK_TIMEOUT_SECONDS; the standalone `import_jobs` keeps 20), and logos that couldn't be read before are not retried here.
 """
 
 import os
+import time
 from pathlib import Path
 
 from django.conf import settings
@@ -29,7 +36,6 @@ from django.db import transaction
 from jobs.demo_data import load_demo_jobs
 
 REAL_STARTUPS_CSV = Path(settings.BASE_DIR) / "jobs" / "data" / "startups.csv"
-SEED_IMPORT_SECONDS = 30
 
 GRADER_ACCOUNTS = [
     # (label, email env var, default email, password env var, is admin)
@@ -58,16 +64,23 @@ class Command(BaseCommand):
         them. Any problem (network down, a job board failing, a bad file) is only a warning: seed runs every time the
         app starts on Render, and the site must start anyway.
         """
+        # One total time limit for the import and the logos, so a slow website can never keep the site from waking up
+        # (issue #69). The daily "Refresh startups" GitHub Action refreshes every company without a limit (issue #108).
+        deadline = time.monotonic() + settings.SEED_IMPORT_SECONDS
+
+        def seconds_left():
+            return max(0.0, deadline - time.monotonic())
+
         try:
             call_command("import_companies", str(REAL_STARTUPS_CSV), stdout=self.stdout, stderr=self.stderr)
-            # A total time limit, so a slow job board can never keep the site from waking up (issue #69). The daily
-            # "Refresh startups" GitHub Action refreshes every company without a limit (issue #108).
-            call_command("import_jobs", max_seconds=SEED_IMPORT_SECONDS, stdout=self.stdout, stderr=self.stderr)
+            call_command("import_jobs", max_seconds=seconds_left(), stdout=self.stdout, stderr=self.stderr)
         except Exception as error:
             self.stderr.write(self.style.WARNING(f"Real job import skipped ({type(error).__name__}: {error})."))
         try:
-            # New companies get their house colour from their logo (issue #73). Only empty ones; never stops the start.
-            call_command("pick_brand_tints", stdout=self.stdout, stderr=self.stderr)
+            # New companies get their house colour from their logo (issue #73). Only companies never tried before
+            # (a logo that can't be read isn't retried on every start), within what's left of the time limit.
+            call_command("pick_brand_tints", new_only=True, max_seconds=seconds_left(),
+                         stdout=self.stdout, stderr=self.stderr)
         except Exception as error:
             self.stderr.write(self.style.WARNING(f"House colours skipped ({type(error).__name__}: {error})."))
 
