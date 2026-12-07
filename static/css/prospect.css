@@ -1312,3 +1312,20 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 
 /* After Save, the page comes back to the same job (#job-<id>, issue #116); leave a little room above it. */
 .job[id^="job-"] { scroll-margin-top: 24px; }
+
+/* ---- 18. Jobs page pages (issue #99): Previous · 1 … 4 5 6 … 11 · Next, under the list ------------------------- */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 20px 0 0; }
+.pager .pager-step { width: auto; padding: 9px 16px; font-size: 14px; }
+/* "nav .pager-…" beats Pico's own nav list spacing (negative margins and padding on nav ol / li / a). */
+nav.pager .pager-numbers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+nav.pager .pager-numbers li { margin: 0; padding: 0; list-style: none; }
+nav.pager .pager-numbers .chip { min-width: 40px; margin: 0; justify-content: center; padding: 8px 10px; }
+nav.pager .pager-step { margin: 0; }
+.pager-gap { color: var(--p-grey); padding: 0 2px; }
+.pager-where { display: none; font-size: 14px; color: var(--p-grey); }
+.pager-summary { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--p-grey); }
+@media (max-width: 640px) {
+  .pager { justify-content: space-between; }
+  nav.pager .pager-numbers { display: none; }
+  .pager-where { display: inline; }
+}
