@@ -3,7 +3,8 @@
 Only the server calls the AI; the browser never sees the API key.
 
 How it works:
-1. We describe the user's profile and the current jobs (each with its id) to the model.
+1. We describe the user's profile (their sentence and chips) and up to 100 open jobs (each with its id) to the model.
+   The jobs are the best matches for the profile's chips, real companies only (recommendations/candidates.py).
 2. We ask for *structured output*: JSON shaped like {"recommendations": [{"job_id": 3, "reason": "..."}]}.
 3. We check every answer against our own database: unknown job ids are dropped, duplicates are
    dropped, at most 5 are kept. So the AI can only ever point at jobs that really exist.
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MAX_RECOMMENDATIONS = 5
-MAX_JOBS_SENT = 100  # keeps the prompt (and the cost) small
+MAX_JOBS_SENT = 100  # keeps the prompt (and the cost) small: the best-matching 100, see candidates.py
 MAX_REASON_LENGTH = 300
 
 # JSON Schema the model's answer must follow (OpenRouter "structured outputs").
@@ -70,16 +71,16 @@ class AIError(Exception):
 
 
 def describe_profile(profile):
+    """The profile as the student sees it today (#113): their sentence and their chips. The old "background" and
+    "skills" boxes are left out: the profile page no longer shows them, so anything still in them is out of date."""
     return "\n".join(
         [
-            f"In their own words: {getattr(profile, 'about', '') or '(not given)'}",
-            f"Background: {profile.background or '(not given)'}",
-            f"Skills: {profile.skills or '(not given)'}",
+            f"What they are looking for, in their own words: {profile.about.strip() or '(not given)'}",
             f"Preferred role types: {', '.join(profile.role_type_labels()) or '(any)'}",
-            f"Preferred locations: {profile.preferred_locations or '(any)'}",
-            f"Preferred company stages: {', '.join(profile.stage_labels()) or '(any)'}",
             f"Preferred industries: {', '.join(profile.industry_labels()) or '(any)'}",
-            f"Other wishes: {', '.join(profile.keywords) or '(none)'}",
+            f"Preferred company stages: {', '.join(profile.stage_labels()) or '(any)'}",
+            f"Preferred locations: {', '.join(profile.location_list()) or '(any)'}",
+            f"Keywords: {', '.join(profile.keywords) or '(none)'}",
         ]
     )
 
@@ -87,9 +88,12 @@ def describe_profile(profile):
 def describe_jobs(jobs):
     lines = []
     for job in jobs:
-        stage = job.company.get_stage_display() or "unknown stage"
+        company = job.company
+        about_company = ", ".join(
+            part for part in [company.get_stage_display() or "unknown stage", company.get_industry_display()] if part
+        )
         lines.append(
-            f"- id {job.id}: {job.title} at {job.company.name} ({stage}), {job.location}, "
+            f"- id {job.id}: {job.title} at {company.name} ({about_company}), {job.location}, "
             f"{job.get_role_type_display()}"
         )
     return "\n".join(lines)
