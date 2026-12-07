@@ -30,7 +30,7 @@ class RecommendationsTestCase(TestCase):
         self.user = User.objects.create_user(email="seeker@example.com", password=PASSWORD)
         self.url = reverse("recommendations:list")
         self.update_url = reverse("recommendations:update")
-        seed = Company.objects.create(name="Lanternfish Labs", stage=Company.Stage.SEED)
+        seed = Company.objects.create(name="Lumen Labs", stage=Company.Stage.SEED)
         fund = Company.objects.create(name="Harbor Ventures", stage=Company.Stage.SERIES_A)
         self.pm_job = Job.objects.create(
             company=seed, title="Product Manager", location="New York, NY", role_type=Job.RoleType.PRODUCT,
@@ -44,8 +44,7 @@ class RecommendationsTestCase(TestCase):
     def make_profile(self, user=None):
         return Profile.objects.create(
             user=user or self.user,
-            background="Second-year MBA, two years in consulting.",
-            skills="Financial modeling, customer interviews",
+            about="Second-year MBA, two years in consulting. I want a product or VC role at a seed startup.",
             preferred_role_types=["product", "vc_investing"],
             preferred_locations="New York, Remote",
             preferred_stages=["seed"],
@@ -109,7 +108,7 @@ class RecommendationsPageTests(RecommendationsTestCase):
         prompt = messages[-1]["content"]
         self.assertIn("two years in consulting", prompt)
         self.assertIn("VC / Investing", prompt)
-        self.assertIn(f"id {self.pm_job.id}: Product Manager at Lanternfish Labs", prompt)
+        self.assertIn(f"id {self.pm_job.id}: Product Manager at Lumen Labs", prompt)
 
     @patch(CALL_AI)
     def test_no_profile_asks_to_fill_it_in(self, fake_ai):
@@ -332,7 +331,7 @@ class SavedPicksTests(RecommendationsTestCase):
     @patch(CALL_AI)
     def test_profile_change_keeps_old_picks_visible_and_marks_them_for_update(self, fake_ai):
         self.get_picks(fake_ai, (self.vc_job.id, "You know financial modeling."))
-        self.profile.skills = "SQL, growth marketing"
+        self.profile.keywords = ["SQL", "growth marketing"]
         self.profile.save()
         fake_ai.reset_mock()
 
@@ -512,3 +511,321 @@ class CallOpenRouterTests(RecommendationsTestCase):
         with self.assertLogs("recommendations.ai", level="WARNING") as logs, self.assertRaises(AIError):
             call_openrouter([{"role": "user", "content": "hi"}])
         self.assertNotIn(FAKE_KEY, "\n".join(logs.output))
+
+
+class CandidateJobsTests(RecommendationsTestCase):
+    """Issue #91: the AI is shown the real open jobs that best fit the profile's chips, not just the 100 newest."""
+
+    def setUp(self):
+        super().setUp()
+        Job.objects.all().delete()  # start from a known list of jobs
+        self.client.force_login(self.user)
+        self.profile = Profile.objects.create(
+            user=self.user,
+            about="Strategy work at a Series A fintech, ideally in Chicago, with equity.",
+            preferred_role_types=["strategy"],
+            preferred_industries=["fintech"],
+            preferred_stages=["series_a"],
+            preferred_locations="Chicago",
+            keywords=["equity"],
+        )
+        other = Company.objects.create(name="Plain Corp", stage=Company.Stage.SERIES_B_PLUS, website="https://plain.com")
+        fintech = Company.objects.create(name="Ledger Co", stage=Company.Stage.PRE_SEED,
+                                         industry=Company.Industry.FINTECH, website="https://ledger.co")
+        series_a = Company.objects.create(name="Middle Inc", stage=Company.Stage.SERIES_A, website="https://middle.io")
+
+        def job(company, title, day, role=Job.RoleType.OTHER, location="Tokyo"):
+            return Job.objects.create(company=company, title=title, location=location, role_type=role,
+                                      posted_date=date(2026, 10, day), apply_url=f"https://jobs.test/{day}")
+
+        # Older jobs that each match one preference...
+        self.matches = {
+            "role": job(other, "Strategy Lead", 1, role=Job.RoleType.STRATEGY),
+            "industry": job(fintech, "Fintech Ops", 2),
+            "stage": job(series_a, "Series A Ops", 3),
+            "location": job(other, "Chicago Ops", 4, location="Chicago, IL"),
+        }
+        # ...and many newer jobs that match nothing.
+        self.newer = [job(other, f"Newer Role {n}", 10 + n) for n in range(10)]
+
+    def candidates(self, limit):
+        from .candidates import candidate_jobs
+
+        return candidate_jobs(self.profile, limit)
+
+    def test_best_matches_first_then_the_newest(self):
+        candidates = self.candidates(6)
+        self.assertEqual(set(candidates[:4]), set(self.matches.values()))
+        # Role and industry (3 points each) come before stage and location (2 points each).
+        self.assertEqual(set(candidates[:2]), {self.matches["role"], self.matches["industry"]})
+        # Filled up with the newest jobs that don't match.
+        self.assertEqual(candidates[4:], [self.newer[9], self.newer[8]])
+
+    def test_too_few_matches_fills_with_the_newest(self):
+        self.profile.preferred_role_types = ["vc_investing"]
+        self.profile.preferred_industries = []
+        self.profile.preferred_stages = []
+        self.profile.preferred_locations = "Paris"
+        self.profile.keywords = []
+        self.profile.save()
+        self.assertEqual(self.candidates(3), [self.newer[9], self.newer[8], self.newer[7]])
+
+    def test_keyword_counts_too(self):
+        keyword_job = Job.objects.create(company=self.newer[0].company, title="Analyst", location="Tokyo",
+                                         compensation="$100K + equity", posted_date=date(2026, 9, 1),
+                                         apply_url="https://jobs.test/analyst")
+        self.assertIn(keyword_job, self.candidates(5))
+
+    @patch("recommendations.ai.MAX_JOBS_SENT", 4)
+    @patch(CALL_AI)
+    def test_the_ai_sees_the_matches_not_just_the_newest(self, fake_ai):
+        fake_ai.return_value = ai_reply()
+        self.client.post(self.update_url)
+        prompt = fake_ai.call_args.args[0][-1]["content"]
+        for job in self.matches.values():
+            self.assertIn(f"id {job.id}: {job.title}", prompt)
+        for job in self.newer:
+            self.assertNotIn(f"id {job.id}: {job.title}", prompt)  # newer, but nothing in common with the profile
+
+    def test_closed_jobs_are_never_candidates(self):
+        self.matches["role"].is_open = False
+        self.matches["role"].save()
+        self.assertNotIn(self.matches["role"], self.candidates(100))
+
+
+class DemoCompaniesTests(RecommendationsTestCase):
+    """Issue #91: the fake demo companies (jobs/demo_data.py, example.com websites) are never shown to the AI,
+    never shown as saved picks and never shown as logged-out examples. They stay in the database (issue #90)."""
+
+    def setUp(self):
+        super().setUp()
+        from jobs.demo_data import load_demo_jobs
+
+        load_demo_jobs()  # the real demo data: 10 made-up companies, 20 jobs dated in the last 30 days
+        lookalike = Company.objects.create(name="Renamed Demo", website="https://renamed.example.com/")
+        self.lookalike_job = Job.objects.create(company=lookalike, title="Lookalike Role", location="Remote",
+                                                posted_date=date(2026, 12, 6), apply_url="https://jobs.test/lookalike")
+        # Only example.com itself is fake: a real site whose address merely contains "example.com" is kept.
+        real = Company.objects.create(name="Real Startup", website="https://example.com.realstartup.io")
+        self.real_job = Job.objects.create(company=real, title="Real Role", location="Remote",
+                                           posted_date=date(2026, 12, 5), apply_url="https://jobs.test/real")
+        self.demo_jobs = list(Job.objects.filter(company__website__contains=".example.com"))
+        self.assertEqual(len(self.demo_jobs), 21)  # 20 demo jobs + the lookalike
+
+    @patch(CALL_AI)
+    def test_demo_jobs_are_not_sent_to_the_ai(self, fake_ai):
+        self.make_profile()
+        fake_ai.return_value = ai_reply()
+        self.client.force_login(self.user)
+        self.client.post(self.update_url)
+
+        prompt = fake_ai.call_args.args[0][-1]["content"]
+        for job in self.demo_jobs:
+            self.assertNotIn(f"id {job.id}:", prompt)
+        for name in ["Lanternfish Labs", "Tidewater Ventures", "Quillstack", "Renamed Demo"]:
+            self.assertNotIn(name, prompt)
+        self.assertIn(f"id {self.real_job.id}: Real Role", prompt)
+        self.assertIn(f"id {self.pm_job.id}: Product Manager", prompt)
+
+    def test_real_company_sharing_a_demo_name_is_kept(self):
+        from .candidates import real_open_jobs
+
+        # A real "Quillstack" (its own website, not example.com) keeps its jobs; only example.com marks a demo company.
+        Company.objects.filter(name="Quillstack").update(website="https://quillstack.io")
+        real_quillstack = real_open_jobs().filter(company__name="Quillstack")
+        self.assertEqual(real_quillstack.count(), 2)
+        self.assertFalse(real_open_jobs().filter(company__name="Tidewater Ventures").exists())
+
+    @patch(CALL_AI)
+    def test_ai_naming_a_demo_job_is_ignored(self, fake_ai):
+        self.make_profile()
+        demo = self.demo_jobs[0]
+        fake_ai.return_value = ai_reply((demo.id, "A made-up company."), (self.real_job.id, "A real one."))
+        self.client.force_login(self.user)
+        response = self.client.post(self.update_url)
+        self.assertNotContains(response, "A made-up company.")
+        self.assertContains(response, "A real one.")
+
+    def test_old_picks_of_demo_jobs_are_hidden(self):
+        from .models import RecommendationSet, SavedRecommendation
+
+        self.make_profile()
+        picks = RecommendationSet.objects.create(user=self.user, fingerprint="old")
+        demo = Job.objects.get(company__name="Tidewater Ventures", title="Investment Associate")
+        SavedRecommendation.objects.create(recommendation_set=picks, job=demo, reason="Fake fund fit.", rank=0)
+        SavedRecommendation.objects.create(recommendation_set=picks, job=self.real_job, reason="Real fit.", rank=1)
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "Fake fund fit.")
+        self.assertContains(response, "Real fit.")
+        self.assertTrue(Job.objects.filter(pk=demo.pk).exists())  # hidden, not deleted
+
+    def test_logged_out_examples_are_real_companies(self):
+        examples = self.client.get(self.url).context["examples"]
+        self.assertEqual(examples, [self.real_job, self.pm_job, self.vc_job])
+
+
+class ProfileSentToTheAITests(RecommendationsTestCase):
+    """Issue #91: the AI reads the profile as the student sees it now (#113): the sentence and the chips."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+
+    @patch(CALL_AI)
+    def test_sentence_and_every_chip_are_sent(self, fake_ai):
+        Profile.objects.create(
+            user=self.user,
+            about="I want to be a first PM at a climate startup.",
+            preferred_role_types=["product"],
+            preferred_industries=["climate"],
+            preferred_stages=["seed", "series_a"],
+            preferred_locations="Boston, Remote",
+            keywords=["first PM", "equity"],
+            background="Stale background nobody can see anymore",
+            skills="Stale skills nobody can see anymore",
+        )
+        fake_ai.return_value = ai_reply()
+        self.client.post(self.update_url)
+
+        prompt = fake_ai.call_args.args[0][-1]["content"]
+        self.assertIn("I want to be a first PM at a climate startup.", prompt)
+        self.assertIn("Preferred role types: Product", prompt)
+        self.assertIn("Preferred industries: Climate", prompt)
+        self.assertIn("Preferred company stages: Seed, Series A", prompt)
+        self.assertIn("Preferred locations: Boston, Remote", prompt)
+        self.assertIn("Keywords: first PM, equity", prompt)
+        self.assertNotIn("Stale", prompt)
+
+    @patch(CALL_AI)
+    def test_sentence_alone_is_enough(self, fake_ai):
+        Profile.objects.create(user=self.user, about="Any operations role in New York.")
+        fake_ai.return_value = ai_reply()
+        self.client.post(self.update_url)
+        fake_ai.assert_called_once()
+
+    @patch(CALL_AI)
+    def test_chips_alone_are_enough(self, fake_ai):
+        Profile.objects.create(user=self.user, keywords=["B2B"])
+        fake_ai.return_value = ai_reply()
+        self.client.post(self.update_url)
+        fake_ai.assert_called_once()
+
+    @patch(CALL_AI)
+    def test_only_the_old_hidden_boxes_counts_as_empty(self, fake_ai):
+        Profile.objects.create(user=self.user, background="Consultant", skills="Excel")
+        response = self.client.post(self.update_url)
+        self.assertContains(response, 'id="needs-profile"')
+        fake_ai.assert_not_called()
+
+
+class OldPicksAndErrorsTests(RecommendationsTestCase):
+    """Issue #91: picks of closed or deleted jobs disappear; errors never crash the page or spin forever."""
+
+    FETCH = {"HTTP_X_REQUESTED_WITH": "fetch"}
+
+    def setUp(self):
+        super().setUp()
+        self.make_profile()
+        self.client.force_login(self.user)
+
+    @patch(CALL_AI)
+    def test_closed_job_pick_disappears_and_picks_are_refreshed(self, fake_ai):
+        fake_ai.return_value = ai_reply((self.vc_job.id, "Fund fit."), (self.pm_job.id, "Product fit."))
+        self.client.post(self.update_url)
+        self.vc_job.is_open = False
+        self.vc_job.save()
+
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "Fund fit.")
+        self.assertNotContains(response, "Investment Associate")
+        self.assertContains(response, "Product fit.")
+        self.assertContains(response, 'data-needs-update="true"')  # the job list changed: fresh picks are fetched
+
+    @patch(CALL_AI)
+    def test_every_pick_closed_shows_the_update_spinner_not_no_matches(self, fake_ai):
+        fake_ai.return_value = ai_reply((self.vc_job.id, "Fund fit."))
+        self.client.post(self.update_url)
+        self.vc_job.is_open = False
+        self.vc_job.save()
+
+        response = self.client.get(self.url)
+        self.assertContains(response, 'id="updating"')
+        self.assertNotContains(response, 'id="no-matches"')
+
+    @override_settings(OPENROUTER_API_KEY=FAKE_KEY)
+    @patch("urllib.request.urlopen", side_effect=TimeoutError("timed out"))
+    def test_timeout_shows_friendly_message_without_spinner(self, fake_urlopen):
+        response = self.client.post(self.update_url, **self.FETCH)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="ai-error"')
+        self.assertNotContains(response, 'id="updating"')
+
+    @patch(CALL_AI)
+    def test_unknown_duplicate_and_extra_ids_are_dropped(self, fake_ai):
+        extra = [
+            Job.objects.create(company=self.pm_job.company, title=f"Role {n}", location="Remote",
+                               role_type=Job.RoleType.PRODUCT, posted_date=date(2026, 11, 1),
+                               apply_url=f"https://jobs.test/role-{n}")
+            for n in range(6)
+        ]
+        fake_ai.return_value = ai_reply(
+            (99999, "Made up."), (self.pm_job.id, "First."), (self.pm_job.id, "Again."),
+            *[(job.id, f"Reason {n}.") for n, job in enumerate(extra)],
+        )
+        self.client.post(self.update_url)
+        picks = self.client.get(self.url).context["recommendations"]
+        self.assertEqual(len(picks), 5)
+        self.assertEqual(picks[0], (self.pm_job, "First."))
+        self.assertNotIn("Made up.", [reason for _, reason in picks])
+        self.assertNotIn("Again.", [reason for _, reason in picks])
+
+    @patch(CALL_AI, return_value='{"recommendations": [{"job_id": "oops"')
+    def test_cut_off_json_shows_friendly_message(self, fake_ai):
+        response = self.client.post(self.update_url, **self.FETCH)
+        self.assertContains(response, 'id="ai-error"')
+
+
+class QueryCountTests(RecommendationsTestCase):
+    """Issue #91: the number of database queries doesn't grow with the number of jobs."""
+
+    def setUp(self):
+        super().setUp()
+        self.make_profile()
+        self.client.force_login(self.user)
+
+    def add_jobs(self, count):
+        """Older jobs that match nothing in the profile, so the two picked jobs stay in the AI's list."""
+        company = Company.objects.create(name=f"Bulk {Company.objects.count()}", website="https://bulk.test")
+        Job.objects.bulk_create(
+            Job(company=company, title=f"Bulk {n}", location="Tokyo", posted_date=date(2026, 9, 1),
+                apply_url=f"https://jobs.test/bulk-{company.pk}-{n}")
+            for n in range(count)
+        )
+
+    def count_queries(self, method, url, data=None):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as queries:
+            getattr(self.client, method)(url, data or {})
+        return len(queries)
+
+    @patch(CALL_AI)
+    def test_page_and_update_queries_do_not_grow_with_the_jobs(self, fake_ai):
+        fake_ai.return_value = ai_reply((self.pm_job.id, "Fit."), (self.vc_job.id, "Fit too."))
+        self.client.post(self.update_url)  # the very first picks create the saved set; measure the usual case
+        few_update = self.count_queries("post", self.update_url, {"force": "1"})
+        few_page = self.count_queries("get", self.url)
+
+        self.add_jobs(300)
+        many_update = self.count_queries("post", self.update_url, {"force": "1"})
+        many_page = self.count_queries("get", self.url)
+
+        fake_ai.assert_called()
+        self.assertEqual(len(self.client.get(self.url).context["recommendations"]), 2)
+        self.assertEqual(few_page, many_page)
+        self.assertEqual(few_update, many_update)
+        # Session, user, profile, jobs, saved set, saved picks with their jobs, and one count for the page layout.
+        self.assertLessEqual(many_page, 7)
+        self.assertLessEqual(many_update, 16)  # the same, plus saving the picks in one transaction
