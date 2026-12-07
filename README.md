@@ -260,6 +260,13 @@ python manage.py scout_companies --limit 150  # a bigger first run
   links on its website or careers page, or its YC jobs page) with **at least one open business role**. Engineering-only
   startups are skipped. The AI then looks up stage, industry and city for the ones we keep; it never adds a company or
   a job by itself, and made-up values (unknown stage, a fake link) are dropped.
+- **Startups without a job board:** if a startup has no Ashby / Greenhouse / Lever / YC board, the AI reads its own
+  careers page (its website, a Notion page, ...). In the daily Action this happens in an invisible browser
+  (Playwright), so pages that only show jobs after JavaScript runs work too. Our code checks every job the AI returns:
+  the title must really be on the page, the link must be one of the page's links (otherwise the job links to the careers
+  page), the location must be on the page. The AI only re-reads a page when it changed. These jobs say "Our AI read this
+  job from …'s own careers page" on their job page. Switch it off with `SCOUT_READS_CAREERS_PAGES=false` (or
+  `--no-page-reading`); when it's off or the app is starting up, those jobs are left as they are, never closed.
 - **Polite:** it follows each site's `robots.txt`, waits 2 seconds between pages on ycombinator.com, and backs off when a
   site says "too many requests" (those startups are simply checked on the next run).
 - **What it decided and why:** Django admin → **Scout leads** (every startup found, added or not, with the reason), and

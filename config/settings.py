@@ -268,3 +268,5 @@ if TESTING:
     OPENROUTER_API_KEY = ""  # safety net: tests can never reach the real AI, even with a key in .env
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL") or "openai/gpt-4o-mini"
 OPENROUTER_TIMEOUT_SECONDS = int(os.environ.get("OPENROUTER_TIMEOUT_SECONDS") or 25)
+# Startup scout (issue #108): let the AI read startups' own careers pages (jobs/page_reader.py). Off = job boards only.
+SCOUT_READS_CAREERS_PAGES = env_bool("SCOUT_READS_CAREERS_PAGES", default=True)

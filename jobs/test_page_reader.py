@@ -1,0 +1,247 @@
+"""Tests for the AI reading startups' own careers pages (issue #108, part 2).
+
+No network, no browser, no real AI: page downloads go to a fake web, Playwright is reported as not installed, and the
+AI's answers are fixed JSON. Companies and pages are made up.
+"""
+
+import json
+from datetime import date
+from io import StringIO
+from unittest.mock import patch
+
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase, override_settings
+
+from recommendations.ai import AIError
+
+from . import page_reader, scout
+from .models import Company, Job, ScoutLead
+from .test_scout import FakeWeb, ashby_feed
+
+TODAY = date(2026, 12, 7)
+
+CAREERS_HTML = b"""<html><head><title>Careers</title><script>var secret = "Head of Rocket Science";</script></head>
+<body><h1>Join Nova</h1><p>We're a seed-stage health startup in New York.</p>
+<ul>
+  <li><a href="/careers/chief-of-staff">Chief of Staff</a> &middot; New York, NY &middot; Full-time</li>
+  <li><a href="/careers/ops-lead#apply">Operations Lead</a> &middot; Remote</li>
+  <li>Founding Engineer &middot; New York, NY</li>
+</ul>
+<a href="https://nova.example.org/blog">Blog</a></body></html>"""
+
+
+def ai_jobs(*jobs):
+    return json.dumps({"jobs": [dict({"title": "", "location": "", "link": "", "employment_type": ""}, **job) for job in jobs]})
+
+
+class TextAndLinksTests(SimpleTestCase):
+    def test_visible_text_and_absolute_links(self):
+        text, links = page_reader.text_and_links(CAREERS_HTML.decode(), "https://nova.example.org/careers")
+        self.assertIn("Chief of Staff · New York, NY · Full-time", text)
+        self.assertNotIn("Rocket Science", text)  # script contents are not page text
+        self.assertIn(("https://nova.example.org/careers/chief-of-staff", "Chief of Staff"), links)
+        self.assertIn(("https://nova.example.org/careers/ops-lead", "Operations Lead"), links)  # #fragment dropped
+
+    def test_fingerprint_changes_with_the_page(self):
+        a = page_reader.fingerprint("Chief of Staff", [])
+        self.assertEqual(a, page_reader.fingerprint("Chief of Staff", []))
+        self.assertNotEqual(a, page_reader.fingerprint("Chief of Staff\nOps Lead", []))
+
+
+class CheckJobsTests(SimpleTestCase):
+    def check(self, reply):
+        text, links = page_reader.text_and_links(CAREERS_HTML.decode(), "https://nova.example.org/careers")
+        return page_reader.check_jobs(reply, "https://nova.example.org/careers", text, links, TODAY)
+
+    def test_keeps_only_jobs_really_on_the_page(self):
+        postings = self.check(ai_jobs(
+            {"title": "Chief of Staff", "location": "New York, NY", "link": "https://nova.example.org/careers/chief-of-staff",
+             "employment_type": "Full-time"},
+            {"title": "operations lead", "location": "Remote"},                       # case differs: still on the page
+            {"title": "VP of Partnerships", "location": "New York, NY"},              # invented: not on the page
+            {"title": "Head of Rocket Science"},                                       # only inside a <script>
+            {"title": "Chief of Staff", "location": "New York, NY"},                  # duplicate
+        ))
+        self.assertEqual([p.title for p in postings], ["Chief of Staff", "operations lead"])
+        first, second = postings
+        self.assertEqual(first.apply_url, "https://nova.example.org/careers/chief-of-staff")
+        self.assertEqual((first.location, first.employment_type, first.posted_date), ("New York, NY", "Full time", TODAY))
+        self.assertEqual(second.apply_url, "https://nova.example.org/careers#operations-lead")  # no link given
+        self.assertEqual(second.workplace_type, "Remote")
+
+    def test_made_up_links_and_locations_are_not_used(self):
+        [posting] = self.check(ai_jobs({"title": "Chief of Staff", "location": "Paris, France",
+                                        "link": "https://evil.example.org/phish"}))
+        self.assertEqual(posting.apply_url, "https://nova.example.org/careers#chief-of-staff")
+        self.assertEqual(posting.location, "Not listed")
+
+    def test_bad_answer_is_an_error(self):
+        with self.assertRaises(page_reader.PageReadError):
+            self.check("not json")
+        with self.assertRaises(page_reader.PageReadError):
+            self.check(json.dumps({"jobs": "Chief of Staff"}))
+
+
+class PageReaderTestCase(TestCase):
+    def setUp(self):
+        scout.reset_caches()
+        for target, value in [("jobs.page_reader.render_in_browser", lambda url: None)]:
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def web(self, pages):
+        fake = FakeWeb(pages)
+        for target in ("jobs.job_boards.download", "jobs.scout.download", "jobs.page_reader.download"):
+            patcher = patch(target, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return fake
+
+    def ai(self, *replies):
+        answers = [json.dumps(r) if isinstance(r, dict) else r for r in replies]
+
+        def fake(messages, **kwargs):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        mocks = []
+        for target in ("jobs.page_reader.call_openrouter", "jobs.scout_ai.call_openrouter"):
+            patcher = patch(target, side_effect=fake)
+            mocks.append(patcher.start())
+            self.addCleanup(patcher.stop)
+        return mocks
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", SCOUT_READS_CAREERS_PAGES=True)
+class ScoutReadsCareersPageTests(PageReaderTestCase):
+    PROFILE = {"stage": "seed", "industry": "health", "location": "New York, NY", "description": "Care navigation.",
+               "careers_url": "", "is_vc_fund": False}
+
+    def nova_lead(self):
+        return ScoutLead.objects.create(domain="nova.example.org", name="Nova", website="https://nova.example.org",
+                                        found_via=Company.Discovery.WEB_SEARCH, facts={"news": "Seed round"})
+
+    def test_startup_without_a_job_board_is_added_from_its_careers_page(self):
+        self.nova_lead()
+        self.web({"https://nova.example.org": b'<a href="/careers">We are hiring</a>',
+                  "https://nova.example.org/careers": CAREERS_HTML})
+        page_ai, lookup_ai = self.ai(self.PROFILE, ai_jobs({"title": "Chief of Staff", "location": "New York, NY"},
+                                                           {"title": "Founding Engineer"}))
+        summary = scout.run(sources=set(), limit=10, min_year=2024, topics=[], use_ai=True, log=lambda line: None)
+        self.assertEqual(summary["added"], 1)
+        company = Company.objects.get()
+        self.assertEqual(company.careers_url, "https://nova.example.org/careers")
+        self.assertEqual(len(company.careers_page_fingerprint), 64)
+        self.assertEqual(list(company.jobs.values_list("title", "source")), [("Chief of Staff", "website")])  # engineer skipped
+        self.assertIn("Careers page (read by AI)", ScoutLead.objects.get().reason)
+
+    def test_switch_off(self):
+        self.nova_lead()
+        self.web({"https://nova.example.org": b'<a href="/careers">Careers</a>', "https://nova.example.org/careers": CAREERS_HTML})
+        self.ai(self.PROFILE)
+        scout.run(sources=set(), limit=10, min_year=2024, topics=[], use_ai=True, read_pages=False, log=lambda line: None)
+        self.assertFalse(Company.objects.exists())
+        with override_settings(SCOUT_READS_CAREERS_PAGES=False):
+            self.assertFalse(page_reader.enabled())
+
+    def test_page_that_embeds_a_job_board_uses_the_board(self):
+        self.nova_lead()
+        # The plain download shows nothing, but in a real browser the page shows an Ashby widget.
+        self.web({"https://nova.example.org": b'<a href="/careers">Careers</a>', "https://nova.example.org/careers": b"<div id=app></div>",
+                  "https://api.ashbyhq.com/posting-api/job-board/nova?includeCompensation=true": ashby_feed("Chief of Staff")})
+        self.ai(self.PROFILE)
+        with patch("jobs.page_reader.render_in_browser",
+                   return_value='<iframe src="https://jobs.ashbyhq.com/nova/embed"></iframe>'):
+            scout.run(sources=set(), limit=10, min_year=2024, topics=[], use_ai=True, log=lambda line: None)
+        self.assertEqual(Company.objects.get().careers_url, "https://jobs.ashbyhq.com/nova")
+
+    def test_robots_txt_blocks_the_careers_page(self):
+        self.nova_lead()
+        self.web({"https://nova.example.org/robots.txt": b"User-agent: *\nDisallow: /careers",
+                  "https://nova.example.org": b'<a href="/careers">Careers</a>', "https://nova.example.org/careers": CAREERS_HTML})
+        page_ai, lookup_ai = self.ai(self.PROFILE)
+        scout.run(sources=set(), limit=10, min_year=2024, topics=[], use_ai=True, log=lambda line: None)
+        self.assertFalse(Company.objects.exists())
+        self.assertIn("robots.txt", ScoutLead.objects.get().reason)
+        self.assertEqual((lookup_ai.call_count, page_ai.call_count), (1, 0))  # the page was never sent to the AI
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", SCOUT_READS_CAREERS_PAGES=True)
+class ImportCareersPageTests(PageReaderTestCase):
+    def setUp(self):
+        super().setUp()
+        self.company = Company.objects.create(name="Nova", careers_url="https://nova.example.org/careers")
+
+    def run_import(self, *args):
+        out = StringIO()
+        call_command("import_jobs", *args, stdout=out)
+        return out.getvalue()
+
+    def test_reads_the_page_and_only_calls_the_ai_again_when_it_changes(self):
+        fake = self.web({"https://nova.example.org/careers": CAREERS_HTML})
+        page_ai, _ = self.ai(ai_jobs({"title": "Chief of Staff", "link": "https://nova.example.org/careers/chief-of-staff"}))
+        self.assertIn("Nova (careers page, read by AI): 1 new", self.run_import())
+        job = Job.objects.get()
+        self.assertEqual((job.title, job.source, job.apply_url),
+                         ("Chief of Staff", "website", "https://nova.example.org/careers/chief-of-staff"))
+        first_seen = job.posted_date
+
+        self.assertIn("unchanged since last time, 1 jobs kept (no AI call)", self.run_import())
+        self.assertEqual(page_ai.call_count, 1)
+
+        fake.pages["https://nova.example.org/careers"] = CAREERS_HTML.replace(b"Chief of Staff</a>", b"Chief of Staff</a> (filled)")
+        self.ai(ai_jobs({"title": "Operations Lead"}))
+        out = self.run_import()
+        self.assertIn("1 new", out)
+        self.assertIn("1 closed", out)
+        self.assertEqual(list(Job.objects.filter(is_open=True).values_list("title", flat=True)), ["Operations Lead"])
+        self.assertEqual(Job.objects.get(title="Chief of Staff").posted_date, first_seen)
+
+    def test_page_jobs_are_left_alone_when_reading_is_off_or_at_start_up(self):
+        Job.objects.create(company=self.company, title="Chief of Staff", location="NYC", posted_date=TODAY,
+                           apply_url="https://nova.example.org/careers#chief-of-staff", source=Job.Source.WEBSITE)
+        fake = self.web({})
+        self.assertIn("not this run (the app is starting up)", self.run_import("--max-seconds", "30"))
+        self.assertIn("not this run (page reading is switched off)", self.run_import("--no-page-reading"))
+        with override_settings(OPENROUTER_API_KEY=""):
+            self.assertIn("not this run (page reading is switched off)", self.run_import())
+        self.assertTrue(Job.objects.get().is_open)
+        self.assertEqual(fake.visited, [])
+
+    def test_unreadable_page_leaves_jobs_unchanged(self):
+        Job.objects.create(company=self.company, title="Chief of Staff", location="NYC", posted_date=TODAY,
+                           apply_url="https://nova.example.org/careers#chief-of-staff", source=Job.Source.WEBSITE)
+        self.web({})
+        self.assertIn("Its jobs were left unchanged", self.run_import())
+        self.assertTrue(Job.objects.get().is_open)
+
+    def test_ai_failure_leaves_jobs_unchanged(self):
+        self.web({"https://nova.example.org/careers": CAREERS_HTML})
+        self.ai(AIError("down"))
+        self.assertIn("the AI couldn't read the page", self.run_import())
+        self.assertEqual(Company.objects.get().careers_page_fingerprint, "")
+
+    def test_page_that_moved_to_a_job_board_switches_to_it(self):
+        self.web({"https://nova.example.org/careers": b'<a href="https://jobs.lever.co/nova">Open roles</a>',
+                  "https://api.lever.co/v0/postings/nova?mode=json": json.dumps([
+                      {"text": "Chief of Staff", "hostedUrl": "https://jobs.lever.co/nova/1", "categories": {"location": "NYC"},
+                       "createdAt": 1764000000000}]).encode()})
+        self.assertIn("its careers page uses Lever, switched to it", self.run_import())
+        self.assertEqual(Company.objects.get().careers_url, "https://jobs.lever.co/nova")
+        self.assertEqual(Job.objects.get().source, "lever")
+
+
+class JobPageLabelTests(TestCase):
+    def test_ai_read_jobs_are_labelled(self):
+        company = Company.objects.create(name="Nova")
+        job = Job.objects.create(company=company, title="Chief of Staff", location="NYC", posted_date=TODAY,
+                                 apply_url="https://nova.example.org/careers#chief-of-staff", source=Job.Source.WEBSITE)
+        page = self.client.get(f"/jobs/{job.pk}/").content.decode()
+        self.assertIn("Our AI read this job from Nova&rsquo;s own careers page", page)
+        self.assertIn("First seen", page)
+        Job.objects.filter(pk=job.pk).update(source=Job.Source.ASHBY)
+        page = self.client.get(f"/jobs/{job.pk}/").content.decode()
+        self.assertNotIn("Our AI read this job", page)
