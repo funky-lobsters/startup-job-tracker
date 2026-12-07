@@ -173,7 +173,7 @@ class ReclassifyRolesTests(TestCase):
         self.assertEqual(Job.objects.get(pk=self.accounting.pk).role_type, Role.OTHER)
 
     def test_the_migration_resorts_existing_jobs_and_is_idempotent(self):
-        migration = importlib.import_module("jobs.migrations.0008_more_roles")
+        migration = importlib.import_module("jobs.migrations.0009_more_roles")
         migration.resort_imported_jobs(apps, None)
         self.assertEqual(Job.objects.get(pk=self.accounting.pk).role_type, Role.FINANCE)
         migration.resort_imported_jobs(apps, None)

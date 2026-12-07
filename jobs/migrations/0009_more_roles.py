@@ -16,7 +16,7 @@ def resort_imported_jobs(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('jobs', '0007_scout'),
+        ('jobs', '0008_company_brand_tint_tried_at'),
     ]
 
     operations = [

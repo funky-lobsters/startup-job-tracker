@@ -9,7 +9,7 @@ role until the next import. This command re-sorts them straight away. It:
 - leaves a job alone if its title no longer fits any rule (e.g. an engineering job imported with --all-roles);
 - is safe to run as often as you like: a second run changes nothing.
 
-Migration jobs/0008 runs the same thing once on every database when the app deploys, so staging and production are
+Migration jobs/0009 runs the same thing once on every database when the app deploys, so staging and production are
 re-sorted without anyone typing this command.
 
 Options:
@@ -24,7 +24,7 @@ from jobs.job_boards import classify_role
 from jobs.models import Job
 
 
-# Used by migration jobs/0008 (resort_imported_jobs), which passes a queryset of the *historical* Job model.
+# Used by migration jobs/0009 (resort_imported_jobs), which passes a queryset of the *historical* Job model.
 # Keep this signature, and only use fields that model has (source, title, department, role_type), or old
 # migrations will break when a new database is set up.
 def reclassify(jobs, dry_run=False):
