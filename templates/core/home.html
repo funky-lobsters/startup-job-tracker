@@ -48,6 +48,7 @@
     {% for message in messages %}
       <article role="status" class="message">{{ message }}</article>
     {% endfor %}
+    {% if show_search_banner %}{% include "includes/search_banner.html" %}{% endif %}
 
     <h1 class="hero-title">Startup and VC jobs for Yale students</h1>
     <p class="hero-intro">Roles at early-stage startups and funds in one place. Save the ones you like and track each application.</p>
