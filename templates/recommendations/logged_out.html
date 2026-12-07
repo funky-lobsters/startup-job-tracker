@@ -25,7 +25,7 @@
             <span class="tag tag-outline">Example</span>
             <h3 class="job-row-title"><a href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h3>
             <p class="job-row-company">{{ job.company.name }} · {{ job.location }} · {{ job.get_role_type_display }}</p>
-            <p class="pick-reason"><span class="pick-why">Why it fits:</span> once you sign up, our AI writes this line for you.</p>
+            <p class="pick-reason"><span class="pick-why">Why it fits:</span> once you sign up and fill in your profile, our AI writes this line for you.</p>
           </div>
           <a class="button-primary button-small pick-apply" href="{% url 'jobs:detail' job.pk %}" role="button">View job<span class="visually-hidden">: {{ job.title }}</span></a>
         </article>
