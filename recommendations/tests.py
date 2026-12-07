@@ -56,9 +56,6 @@ class RecommendationsPageTests(RecommendationsTestCase):
     def test_url_is_recommendations(self):
         self.assertEqual(self.url, "/recommendations/")
 
-    def test_logged_out_visitor_is_sent_to_login(self):
-        response = self.client.get(self.url)
-        self.assertRedirects(response, f"{reverse('login')}?next=/recommendations/")
 
     @patch(CALL_AI)
     def test_shows_recommended_jobs_with_reasons_and_links(self, fake_ai):
@@ -193,6 +190,95 @@ class RecommendationsPageTests(RecommendationsTestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("jobs:list"))
         self.assertContains(response, f'href="{self.url}"')
+
+
+class LoggedOutForYouTests(RecommendationsTestCase):
+    """Issue #129: logged out, For you explains itself and shows example jobs instead of sending you to log in."""
+
+    def add_newer_jobs(self):
+        """Two more companies with newer jobs, plus a second newer job at one of them."""
+        rocket = Company.objects.create(name="Rocket Robotics", stage=Company.Stage.SEED)
+        tidal = Company.objects.create(name="Tidal Health", stage=Company.Stage.SERIES_A)
+        jobs = {
+            "rocket_new": Job.objects.create(company=rocket, title="Chief of Staff", location="Boston, MA",
+                                             posted_date=date(2026, 11, 20), apply_url="https://rocket.example.com/cos"),
+            "rocket_old": Job.objects.create(company=rocket, title="BizOps Associate", location="Boston, MA",
+                                             posted_date=date(2026, 11, 19), apply_url="https://rocket.example.com/bizops"),
+            "tidal": Job.objects.create(company=tidal, title="Strategy Lead", location="Remote",
+                                        posted_date=date(2026, 11, 18), apply_url="https://tidal.example.com/strategy"),
+        }
+        return jobs
+
+    @patch(CALL_AI)
+    def test_real_page_with_explanation_banner_and_next_links(self, fake_ai):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "recommendations/logged_out.html")
+        self.assertContains(response, "<h1>Recommended for you</h1>", html=True)
+        self.assertContains(response, "our AI picks up to 5 open")
+        self.assertContains(response, "Log in or sign up to get picks for you")
+        self.assertContains(response, f'href="{reverse("signup")}?next=/recommendations/"')
+        self.assertContains(response, f'href="{reverse("login")}?next=/recommendations/"')
+        fake_ai.assert_not_called()
+
+    @patch(CALL_AI)
+    def test_shows_three_newest_jobs_from_different_companies_as_examples(self, fake_ai):
+        jobs = self.add_newer_jobs()
+        response = self.client.get(self.url)
+        examples = response.context["examples"]
+        self.assertEqual(examples, [jobs["rocket_new"], jobs["tidal"], self.pm_job])
+        self.assertContains(response, 'class="recommendation pick-card example-pick"', count=3)
+        self.assertContains(response, ">Example</span>", count=3)
+        for job in examples:
+            self.assertContains(response, job.title)
+            self.assertContains(response, f'href="{reverse("jobs:detail", args=[job.pk])}"')
+        self.assertNotContains(response, "BizOps Associate")  # a second job from a company already shown
+        fake_ai.assert_not_called()
+
+    def test_fills_up_from_the_same_company_when_few_companies(self):
+        self.vc_job.delete()
+        extra = Job.objects.create(company=self.pm_job.company, title="Founding Ops", location="NYC",
+                                   posted_date=date(2026, 11, 1), apply_url="https://lanternfish-labs.example.com/ops")
+        self.assertEqual(self.client.get(self.url).context["examples"], [self.pm_job, extra])
+
+    def test_closed_jobs_are_never_examples(self):
+        self.pm_job.is_open = False
+        self.pm_job.save()
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["examples"], [self.vc_job])
+        self.assertNotContains(response, "Product Manager")
+
+    def test_no_jobs_still_shows_the_explanation_and_banner(self):
+        Job.objects.all().delete()
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Log in or sign up to get picks for you")
+        self.assertNotContains(response, "What picks look like")
+
+    @patch(CALL_AI)
+    def test_no_ai_call_even_with_a_profile_in_the_database(self, fake_ai):
+        self.make_profile()
+        self.client.get(self.url)
+        self.client.get(self.url)
+        fake_ai.assert_not_called()
+
+    def test_one_query_however_many_jobs(self):
+        self.add_newer_jobs()
+        with self.assertNumQueries(1):  # the example jobs with their companies, nothing else
+            self.client.get(self.url)
+
+    def test_logged_in_page_is_unchanged(self):
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "recommendations/list.html")
+        self.assertNotContains(response, "Log in or sign up to get picks for you")
+        self.assertContains(response, 'id="needs-profile"')
+
+    @patch(CALL_AI)
+    def test_update_still_needs_login_and_never_calls_the_ai(self, fake_ai):
+        response = self.client.post(self.update_url, {"force": "1"})
+        self.assertRedirects(response, f"{reverse('login')}?next={self.update_url}", fetch_redirect_response=False)
+        fake_ai.assert_not_called()
 
 
 class SavedPicksTests(RecommendationsTestCase):

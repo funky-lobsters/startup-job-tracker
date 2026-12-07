@@ -20,10 +20,22 @@ def back_to(request, default):
     return redirect(default)
 
 
-@login_required
+# What each column means, for the logged-out explainer (issue #129).
+STATUS_EXPLAINED = [
+    (SavedJob.Status.SAVED, "Jobs you bookmarked with the Save button while browsing."),
+    (SavedJob.Status.APPLIED, "You sent your application. Now you know who to follow up with."),
+    (SavedJob.Status.INTERVIEWING, "You're talking to the team. Keep every process in one place."),
+    (SavedJob.Status.OFFER, "You got an offer. Congratulations!"),
+]
+
+
 def tracker(request):
     """My saved jobs as a Notion-style board: one column per status, most recently saved first.
-    Only ever the logged-in user's own."""
+    Only ever the logged-in user's own. Logged out: what this page is for and a sign-up banner (issue #129)."""
+    if not request.user.is_authenticated:
+        return render(request, "tracker/logged_out.html", {
+            "steps": [(status.value, status.label, text) for status, text in STATUS_EXPLAINED],
+        })
     saved_jobs = list(SavedJob.objects.filter(user=request.user).select_related("job__company"))
     columns = [
         (value, label, [saved for saved in saved_jobs if saved.status == value])

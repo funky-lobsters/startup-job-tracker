@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Recommended for you · Prospect{% endblock %}
+
+{% block content %}
+  {# What "For you" does, for visitors who aren't logged in (issue #129). No AI call: the examples are just the newest jobs. #}
+  <div class="page-head">
+    <h1>Recommended for you</h1>
+    <p class="page-sub">Tell us what you&rsquo;re looking for in a sentence or two, and our AI picks up to 5 open
+      startup and VC jobs that fit you, with one sentence on why each one fits.</p>
+  </div>
+
+  {% include "includes/login_banner.html" with heading="Log in or sign up to get picks for you" text="Your picks update when you change your profile or new jobs come in." %}
+
+  {% if examples %}
+    <section class="example-picks" aria-labelledby="examples-title">
+      <h2 class="section-title" id="examples-title">What picks look like</h2>
+      <p class="page-sub">Examples: real open jobs, not picked for you yet.</p>
+      {% for job in examples %}
+        <article class="recommendation pick-card example-pick">
+          <div class="pick-logo tinted" style="--tint: {{ job.company.tint }}">
+            {% include "includes/logo.html" with company=job.company size=44 %}
+          </div>
+          <div class="pick-body">
+            <span class="tag tag-outline">Example</span>
+            <h3 class="job-row-title"><a href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h3>
+            <p class="job-row-company">{{ job.company.name }} · {{ job.location }} · {{ job.get_role_type_display }}</p>
+            <p class="pick-reason"><span class="pick-why">Why it fits:</span> once you sign up, our AI writes this line for you.</p>
+          </div>
+          <a class="button-primary button-small pick-apply" href="{% url 'jobs:detail' job.pk %}" role="button">View job<span class="visually-hidden">: {{ job.title }}</span></a>
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endblock %}

@@ -5,6 +5,8 @@
   POST /recommendations/update/ in the background; the server calls the AI, saves the new picks and
   sends back the updated list, which replaces the old one on screen.
 - "Refresh picks" posts to the same address with force=1 to ask the AI again on purpose.
+- Logged out, GET /recommendations/ explains what "For you" does, shows 3 real open jobs as examples and asks the
+  visitor to log in or sign up (issue #129). It never calls the AI.
 """
 
 from django.contrib.auth.decorators import login_required
@@ -81,9 +83,29 @@ def save_picks(user, fingerprint, picks):
         )
 
 
-@login_required
+EXAMPLES_SHOWN = 3
+EXAMPLES_LOOKED_AT = 30  # the newest open jobs the examples are picked from (one query, no AI)
+
+
+def example_jobs(count=EXAMPLES_SHOWN):
+    """A few real open jobs that show logged-out visitors what picks look like: the newest ones, from different
+    companies where possible. One database query; the AI is never asked."""
+    newest = list(Job.objects.open().select_related("company")[:EXAMPLES_LOOKED_AT])
+    examples, companies = [], set()
+    for job in newest:
+        if job.company_id not in companies:
+            examples.append(job)
+            companies.add(job.company_id)
+    # Fewer companies than examples wanted: fill up with the next newest jobs.
+    examples += [job for job in newest if job not in examples]
+    return examples[:count]
+
+
 def recommended_for_you(request):
-    """Up to 5 jobs the AI thinks fit the logged-in user's profile, each with a one-sentence reason."""
+    """Logged in: up to 5 jobs the AI thinks fit the user's profile, each with a one-sentence reason.
+    Logged out: what this page does, a few example jobs and a "log in or sign up" banner (no AI call, issue #129)."""
+    if not request.user.is_authenticated:
+        return render(request, "recommendations/logged_out.html", {"examples": example_jobs()})
     return render(request, "recommendations/list.html", build_context(request.user))
 
 
