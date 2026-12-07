@@ -29,6 +29,7 @@ from django.db import transaction
 from jobs.demo_data import load_demo_jobs
 
 REAL_STARTUPS_CSV = Path(settings.BASE_DIR) / "jobs" / "data" / "startups.csv"
+SEED_IMPORT_SECONDS = 30
 
 GRADER_ACCOUNTS = [
     # (label, email env var, default email, password env var, is admin)
@@ -59,7 +60,9 @@ class Command(BaseCommand):
         """
         try:
             call_command("import_companies", str(REAL_STARTUPS_CSV), stdout=self.stdout, stderr=self.stderr)
-            call_command("import_jobs", stdout=self.stdout, stderr=self.stderr)
+            # A total time limit, so a slow job board can never keep the site from waking up (issue #69). The daily
+            # "Refresh startups" GitHub Action refreshes every company without a limit (issue #108).
+            call_command("import_jobs", max_seconds=SEED_IMPORT_SECONDS, stdout=self.stdout, stderr=self.stderr)
         except Exception as error:
             self.stderr.write(self.style.WARNING(f"Real job import skipped ({type(error).__name__}: {error})."))
         try:

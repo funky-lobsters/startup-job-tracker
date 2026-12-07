@@ -15,7 +15,7 @@ import colorsys
 import io
 import logging
 from collections import Counter
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +38,15 @@ def fetch_image(url, timeout=5):
 
     if getattr(settings, "TESTING", False):  # safety net: a test that forgot to mock this fails instead of downloading
         raise TintError("downloads are switched off during tests")
+    from .job_boards import PrivateAddress
+    from .job_boards import urlopen as public_urlopen  # refuses private addresses, redirects included
+
     request = Request(url, headers={"User-Agent": "prospect-tint-picker/1.0"})
-    with urlopen(request, timeout=timeout) as response:  # noqa: S310 (logo addresses are http(s) or ftp: Django's URL check)
+    try:
+        response = public_urlopen(request, timeout=timeout)
+    except PrivateAddress as error:  # logo addresses can come from outside data (YC)
+        raise TintError(str(error)) from error
+    with response:
         data = response.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
         raise TintError("image too large")

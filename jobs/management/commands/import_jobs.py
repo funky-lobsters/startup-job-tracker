@@ -1,6 +1,6 @@
 """`python manage.py import_jobs`: pull open jobs from each company's careers page (issue #34).
 
-For every company with a careers page on Greenhouse, Lever or Ashby (the `careers_url` field, set by hand in
+For every company with a careers page on Greenhouse, Lever, Ashby or YC's job board (the `careers_url` field, set by hand in
 the admin or by `import_companies` from a `careers_url` column), it reads the board's public job list and:
 
 - creates jobs it hasn't seen before, and updates the ones it has (matched by the link to the posting, so
@@ -18,13 +18,19 @@ Options:
   --company "Ramp"   only this company (exact name)
   --all-roles        also import engineering, design and research roles
   --dry-run          show what would change without saving anything
+  --max-seconds 30   stop starting new companies after this many seconds (used when the app starts, issue #69);
+                     companies that waited longest since their last refresh go first, so every run makes progress
 """
+
+import time
+
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
-from jobs.job_boards import JobBoardError, classify_role, fetch_jobs, parse_careers_url
+from jobs.job_boards import JobBoardError, RateLimited, classify_role, fetch_jobs, parse_careers_url
 from jobs.models import Company, Job
 
 
@@ -39,6 +45,8 @@ class Command(BaseCommand):
         parser.add_argument("--company", help="Only import this company (exact name).")
         parser.add_argument("--all-roles", action="store_true", help="Also import engineering, design and research roles.")
         parser.add_argument("--dry-run", action="store_true", help="Show what would change without saving.")
+        parser.add_argument("--max-seconds", type=float, default=None,
+                            help="Stop starting new companies after this many seconds (longest-waiting first).")
 
     def handle(self, *args, **options):
         companies = Company.objects.order_by("name")
@@ -48,11 +56,20 @@ class Command(BaseCommand):
                 raise CommandError(f"No company named {options['company']!r} with a careers page.")
         if not companies.exclude(careers_url=""):
             self.stdout.write(self.style.WARNING("No companies have a careers page yet, so there is nothing to import."))
-        dry_run = options["dry_run"]
+        dry_run = self.dry_run = options["dry_run"]
+        deadline = None
+        if options["max_seconds"] is not None:
+            deadline = time.monotonic() + options["max_seconds"]
+            companies = companies.order_by(F("jobs_refreshed_at").asc(nulls_first=True), "name")
 
         totals = {"created": 0, "updated": 0, "closed": 0, "skipped_roles": 0}
         problems = []
+        left_for_later = []
+        slowed_down = set()
         for company in companies:
+            if deadline is not None and time.monotonic() > deadline:
+                left_for_later.append(company.name)
+                continue
             board = parse_careers_url(company.careers_url)
             if board is None:
                 # No careers page any more, or one we can't read: jobs we imported for it before can't be kept
@@ -66,15 +83,31 @@ class Command(BaseCommand):
                     self.stdout.write(f"{company.name}: no careers page any more, {closed} previously imported jobs closed.")
                 continue
             provider, board_name = board
+            if provider in slowed_down:
+                problems.append(f"{company.name}: skipped this run ({provider.label} asked us to slow down). "
+                                "Its jobs were left unchanged.")
+                continue
             try:
-                postings = fetch_jobs(provider, board_name)
+                quick = {"quick": True} if deadline is not None else {}
+                if provider == Job.Source.YC:  # YC needs a page download per description: skip the ones we have
+                    postings = fetch_jobs(provider, board_name, have_descriptions=set(
+                        company.jobs.exclude(description="").values_list("apply_url", flat=True)), **quick)
+                else:
+                    postings = fetch_jobs(provider, board_name, **quick)
                 counts = self.save(lambda: self.import_company(company, provider, postings, options["all_roles"]), dry_run)
+            except RateLimited as error:
+                slowed_down.add(provider)  # don't keep knocking: the rest of this board's companies wait for next run
+                problems.append(f"{company.name}: {error}. Its jobs were left unchanged.")
+                self.tried(company)
+                continue
             except JobBoardError as error:
                 problems.append(f"{company.name}: {error}. Its jobs were left unchanged.")
+                self.tried(company)
                 continue
             except Exception as error:  # odd data in one feed, a database error, ...: never stop the other companies
                 problems.append(f"{company.name}: unexpected problem ({type(error).__name__}: {error}). "
                                 "Its jobs were left unchanged.")
+                self.tried(company)
                 continue
             for key in totals:
                 totals[key] += counts[key]
@@ -84,6 +117,9 @@ class Command(BaseCommand):
                 f"{counts['skipped_roles']} engineering/design/other roles skipped."
             )
 
+        if left_for_later:
+            self.stdout.write(f"Time limit reached: {len(left_for_later)} companies left for the next run "
+                              f"({', '.join(left_for_later[:10])}{', ...' if len(left_for_later) > 10 else ''}).")
         for line in problems:
             self.stdout.write(self.style.WARNING(line))
         prefix = "Dry run, nothing saved. Would have: " if options["dry_run"] else "Done: "
@@ -91,6 +127,11 @@ class Command(BaseCommand):
             f"{prefix}{totals['created']} new, {totals['updated']} updated, {totals['closed']} closed; "
             f"{len(problems)} compan{'y' if len(problems) == 1 else 'ies'} with problems."
         ))
+
+    def tried(self, company):
+        """A board that failed still goes to the back of the queue, so it can't take every start-up's time budget."""
+        if not self.dry_run:
+            Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=timezone.now())
 
     @staticmethod
     def save(work, dry_run):
@@ -122,7 +163,7 @@ class Command(BaseCommand):
         seen = set()
 
         for posting in postings:
-            role_type = classify_role(posting.title, posting.department)
+            role_type = None if posting.technical else classify_role(posting.title, posting.department)
             if role_type is None:
                 if not all_roles:
                     counts["skipped_roles"] += 1
@@ -150,6 +191,8 @@ class Command(BaseCommand):
                 Job.objects.create(company=company, apply_url=posting.apply_url, last_seen_at=now, **fields)
                 counts["created"] += 1
                 continue
+            if provider == Job.Source.YC and not posting.description:
+                fields["description"] = job.description  # YC descriptions are downloaded once and kept
             changed = any(getattr(job, name) != value for name, value in fields.items())
             for name, value in fields.items():
                 setattr(job, name, value)
@@ -160,4 +203,5 @@ class Command(BaseCommand):
         # Imported jobs this board no longer lists (or that no longer pass the role filter) are closed, including
         # ones from a job board the company used before. Jobs added by hand or by the demo seed are never touched.
         counts["closed"] = self.close_imported_jobs(company, keep=seen)
+        Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=now)
         return counts

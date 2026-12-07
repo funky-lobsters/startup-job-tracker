@@ -61,7 +61,12 @@ SYSTEM_PROMPT = (
 
 
 class AIError(Exception):
-    """The AI could not give us usable recommendations (not configured, unreachable, slow or nonsense)."""
+    """The AI could not give us usable recommendations (not configured, unreachable, slow or nonsense).
+    `status`: OpenRouter's HTTP error code, if it answered with one (e.g. 400 for a request it doesn't accept)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def describe_profile(profile):
@@ -101,11 +106,13 @@ def fingerprint(messages):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def call_openrouter(messages, schema=None):
+def call_openrouter(messages, schema=None, web_search=None, timeout=None, structured=True):
     """Send the messages to OpenRouter and return the model's reply text. Raises AIError on any failure.
 
     `schema` is the JSON shape the reply must follow (structured output); the recommendations' shape by default.
-    Also used by the job page's "At a glance" summary (jobs/glance.py)."""
+    Also used by the job page's "At a glance" summary (jobs/glance.py) and the startup scout (jobs/scout_ai.py).
+    `web_search` (a number of results, e.g. 5) lets the model search the web first (OpenRouter's web plugin; billed
+    per search on top of the model). `structured=False` sends no answer format (the prompt must ask for JSON)."""
     if not settings.OPENROUTER_API_KEY:
         raise AIError("OPENROUTER_API_KEY is not set")
 
@@ -115,6 +122,10 @@ def call_openrouter(messages, schema=None):
         "response_format": {"type": "json_schema", "json_schema": schema or RESPONSE_SCHEMA},
         "temperature": 0.2,
     }
+    if not structured:
+        del payload["response_format"]
+    if web_search:
+        payload["plugins"] = [{"id": "web", "max_results": int(web_search)}]
     request = urllib.request.Request(
         OPENROUTER_URL,
         data=json.dumps(payload).encode("utf-8"),
@@ -126,13 +137,13 @@ def call_openrouter(messages, schema=None):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=settings.OPENROUTER_TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout or settings.OPENROUTER_TIMEOUT_SECONDS) as response:
             body = json.loads(response.read().decode("utf-8"))
         return body["choices"][0]["message"]["content"]
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError) as error:
         # Log the kind of error, never the API key.
         logger.warning("OpenRouter call failed: %s", type(error).__name__)
-        raise AIError("OpenRouter call failed") from error
+        raise AIError("OpenRouter call failed", status=getattr(error, "code", None)) from error
 
 
 def parse_recommendations(reply_text, jobs):
