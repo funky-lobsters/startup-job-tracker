@@ -7,6 +7,8 @@
   AI-personalised board (Bemnet, Dec 2): instead of a form, one question: "what are you looking for?". The AI reads the
   answer (profiles/understand.py) and shows what it understood as chips you can remove or add to. The Jobs page then
   puts the best matches first (jobs/matching.py), and job pages say how each job matches you.
+  Toggle chips (Dec 7): every option of every group is shown as a chip; what the AI understood is ticked. Tap to switch
+  one on or off (profiles/_toggle_group.html). The script at the bottom saves taps without reloading the page.
 {% endcomment %}
 
 {% block content %}
@@ -50,50 +52,59 @@
           <button type="submit" class="text-link">{% icon "edit" 16 %} Rewrite</button></form>
       </div>
       <blockquote class="about-quote">&ldquo;{{ profile.about }}&rdquo;</blockquote>
-      <p class="understood-sub">Here&rsquo;s what we understood. Remove anything that&rsquo;s off with ✕, or add more below. Your Jobs page puts matches first.</p>
-
-      {% if chips %}
-        <ul class="search-chips" aria-label="What we understood">
-          {% for kind, value, label in chips %}
-            <li class="search-chip chip-{{ kind }}">
-              <span>{{ label }}</span>
-              <form method="post">{% csrf_token %}
-                <input type="hidden" name="action" value="remove"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
-                <button type="submit" aria-label="Remove {{ label }}">✕</button>
-              </form>
-            </li>
-          {% endfor %}
-        </ul>
+      {% if profile.is_personalised %}
+        <p class="understood-sub">Here&rsquo;s what we understood, ticked below. Tap any option to add or remove it. Your Jobs page puts matches first.</p>
       {% else %}
-        <p class="empty-card">Nothing picked yet. Add a few preferences below so we can match jobs to you.</p>
+        <p class="understood-sub">Nothing picked yet. Tap what fits you below, and your Jobs page will put matches first.</p>
       {% endif %}
 
-      <details class="add-more"{% if not chips %} open{% endif %}>
-        <summary>{% icon "search" 16 %} Add more</summary>
-        <div class="add-grid">
-          {% for kind, options in addable.items %}
-            {% if options %}
-              <form method="post" class="add-form">{% csrf_token %}
-                <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="{{ kind }}">
-                <label>{% if kind == "role" %}Role{% elif kind == "industry" %}Industry{% else %}Company stage{% endif %}
-                  <select name="value">{% for key, label in options %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
-                </label>
-                <button type="submit" class="button-outline">Add</button>
-              </form>
-            {% endif %}
-          {% endfor %}
-          <form method="post" class="add-form">{% csrf_token %}
-            <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="location">
-            <label>City or &ldquo;Remote&rdquo;<input type="text" name="value" maxlength="40" placeholder="e.g. Boston"></label>
-            <button type="submit" class="button-outline">Add</button>
-          </form>
-          <form method="post" class="add-form">{% csrf_token %}
-            <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="keyword">
-            <label>Anything else<input type="text" name="value" maxlength="30" placeholder="e.g. equity, B2B, first PM"></label>
-            <button type="submit" class="button-outline">Add</button>
-          </form>
-        </div>
-      </details>
+      <div class="toggle-groups" id="toggle-groups">
+        {% for group in groups %}{% include "profiles/_toggle_group.html" %}{% endfor %}
+      </div>
+      {# Screen readers hear each change ("Added Fintech") when the script saves it without reloading the page. #}
+      <p class="visually-hidden" id="toggle-status" role="status" aria-live="polite"></p>
     </section>
+    <script>
+      // Tapping a chip (or pressing Enter in a text box) saves it in the background, without reloading the page.
+      // Without JavaScript, or if anything goes wrong, the same little form is sent the normal way and the page reloads.
+      (function () {
+        var groups = document.getElementById("toggle-groups"), status = document.getElementById("toggle-status");
+        if (!groups || !window.fetch || !window.FormData) return;
+        groups.addEventListener("submit", function (event) {
+          var form = event.target, group = form.closest(".toggle-group");
+          if (!group) return;
+          event.preventDefault();
+          if (group.getAttribute("aria-busy") === "true") return;  // one change at a time per group
+          var data = new FormData(form), typed = form.classList.contains("toggle-add") || !!form.querySelector(".toggle-typed");
+          group.setAttribute("aria-busy", "true");
+          // Same address as the page. (Not form.action: the hidden field named "action" hides that property.)
+          fetch(form.getAttribute("action") || window.location.pathname, { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
+            .then(function (response) {
+              if (!response.ok) throw new Error(response.status);
+              return response.json();
+            })
+            .then(function (answer) {
+              if (typeof answer.html !== "string") throw new Error("unexpected answer");
+              var holder = document.createElement("div");
+              holder.innerHTML = answer.html.trim();
+              var fresh = holder.firstElementChild;
+              group.replaceWith(fresh);
+              // Keyboard focus goes back to the same chip, or to the text box for cities and keywords.
+              var target = typed ? fresh.querySelector("input[type=text]") : null;
+              if (!target) {
+                var same = fresh.querySelector('input[name=value][value="' + CSS.escape(data.get("value") || "") + '"]');
+                target = same ? same.form.querySelector("button") : fresh.querySelector("button");
+              }
+              if (target) target.focus();
+              status.textContent = "";
+              setTimeout(function () { status.textContent = answer.message || ""; }, 50);  // so a repeat is read again
+            })
+            .catch(function () {
+              if (form.isConnected) { group.removeAttribute("aria-busy"); form.submit(); }  // the normal way
+              else window.location.reload();
+            });
+        });
+      })();
+    </script>
   {% endif %}
 {% endblock %}

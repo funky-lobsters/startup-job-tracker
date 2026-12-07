@@ -1288,12 +1288,6 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .search-chip form { margin: 0; }
 .search-chip button { width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 13px; line-height: 1; opacity: .65; }
 .search-chip button:hover { background: rgba(0,0,0,.06); opacity: 1; }
-.add-more > summary { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
-.add-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 14px; }
-.add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
-.add-form label { margin: 0; font-size: 13px; color: var(--p-grey); }
-.add-form select, .add-form input { margin: 4px 0 0; }
-.add-form .button-outline { width: auto; margin: 0; padding: 10px 14px; }
 .view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
 .view-tabs a { padding: 8px 14px; border-radius: 99px; color: var(--p-grey); font-weight: 600; font-size: 15px; text-decoration: none; }
 .view-tabs a span { font-weight: 400; }
@@ -1306,7 +1300,6 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 @media (max-width: 640px) {
   .ask-card { padding: 18px; }
   .ask-title { font-size: 21px; }
-  .add-grid { grid-template-columns: minmax(0, 1fr); }
   .view-tabs .view-tabs-edit { margin-left: 0; }
 }
 
@@ -1328,4 +1321,49 @@ nav.pager .pager-step { margin: 0; }
   .pager { justify-content: space-between; }
   nav.pager .pager-numbers { display: none; }
   .pager-where { display: inline; }
+}
+
+/* ---- 19. My search: toggle chips (profiles/edit.html + profiles/_toggle_group.html) ----------------------------- */
+/* One block per group (Role, Industry, Stage, City, Keywords), every option visible as a chip you tap to switch on or
+   off. Picked = filled in the group's colour (role blue, industry green, stage amber, city and keywords grey) with a
+   tick; not picked = white with an outline. Phones: label above the chips, 44px tap targets. */
+.toggle-groups { margin: 4px 0 0; }
+.toggle-group { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--p-border); }
+.toggle-group:first-child { padding-top: 6px; border-top: 0; }
+.toggle-group:last-child { padding-bottom: 0; }
+.toggle-label { margin: 0; padding-top: 11px; font: 600 14px/1.2 var(--p-font); letter-spacing: 0; color: var(--p-grey); }
+.toggle-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.toggle-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.toggle-chips li { margin: 0; padding: 0; list-style: none; }
+.toggle-form { margin: 0; }
+.toggle-group { --toggle-bg: var(--p-well); --toggle-fg: var(--p-ink); --toggle-line: #AEB5BE; }
+.toggle-role { --toggle-bg: #E8EEF6; --toggle-fg: var(--p-blue); --toggle-line: #8FA9C9; }
+.toggle-industry { --toggle-bg: #E6F4EC; --toggle-fg: #12693A; --toggle-line: #86C29F; }
+.toggle-stage { --toggle-bg: #FFF2D8; --toggle-fg: #7F4E00; --toggle-line: #E0B25C; }
+button.toggle-chip {
+  display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 40px; margin: 0; padding: 8px 14px;
+  border: 1px solid var(--p-border-strong); border-radius: 999px; background: var(--p-white); color: var(--p-ink);
+  font: 500 14px/1.2 var(--p-font); white-space: nowrap; cursor: pointer; box-shadow: none;
+}
+.toggle-chip:hover { border-color: var(--toggle-line); background: var(--p-white); color: var(--p-ink); }
+.toggle-chip[aria-pressed="true"], .toggle-chip.toggle-typed { border-color: var(--toggle-line); background: var(--toggle-bg); color: var(--toggle-fg); }
+.toggle-chip[aria-pressed="true"] { padding-left: 10px; }
+.toggle-chip[aria-pressed="true"]:hover, .toggle-chip.toggle-typed:hover { border-color: var(--toggle-fg); background: var(--toggle-bg); color: var(--toggle-fg); }
+.toggle-chip .icon { flex: none; }
+.toggle-chip.toggle-typed { padding-right: 12px; }
+.toggle-x { font-size: 12px; opacity: .65; }
+.toggle-typed:hover .toggle-x { opacity: 1; }
+.toggle-group[aria-busy="true"] .toggle-chip { cursor: progress; }
+/* City and keywords: a pill-shaped text box; Enter adds. The small "Add" button is there for touch and screen readers. */
+.toggle-add { display: flex; align-items: center; gap: 6px; flex: 1 1 18rem; max-width: 24rem; margin: 0; }
+.toggle-add input[type="text"] { flex: 1 1 auto; min-width: 0; height: 40px; margin: 0; padding: 8px 16px; border-radius: 999px; font-size: 16px; }
+button.toggle-add-button { flex: none; width: auto; height: 40px; margin: 0; padding: 0 16px; border: 1px solid var(--p-border-strong); border-radius: 999px; background: var(--p-white); color: var(--p-ink); font: 600 14px/1 var(--p-font); }
+button.toggle-add-button:hover { background: var(--p-well); border-color: var(--p-border-strong); color: var(--p-ink); }
+.toggle-full { margin: 0; font-size: 13px; color: var(--p-grey); }
+@media (max-width: 640px) {
+  .toggle-group { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .toggle-label { padding-top: 0; }
+  button.toggle-chip { min-height: 44px; }
+  .toggle-add { flex-basis: 100%; max-width: none; }
+  .toggle-add input[type="text"], button.toggle-add-button { height: 44px; }
 }

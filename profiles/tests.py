@@ -2,11 +2,12 @@
 OpenRouter is always mocked: no test calls the real AI."""
 
 import json
+import re
 from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from jobs.matching import match, rank
@@ -14,7 +15,7 @@ from jobs.models import Company, Job
 from recommendations.ai import AIError
 
 from .models import Profile
-from .understand import SCHEMA, build_messages, parse_preferences
+from .understand import MAX_KEYWORDS, MAX_LOCATIONS, SCHEMA, build_messages, parse_preferences
 
 User = get_user_model()
 PASSWORD = "s3cure-pass-123"
@@ -23,6 +24,16 @@ SENTENCE = "Ex-consultant MBA. Product or strategy role at an early-stage fintec
 AI_REPLY = json.dumps({"role_types": ["product", "strategy"], "industries": ["fintech"],
                        "stages": ["pre_seed", "seed", "series_a"], "locations": ["New York"],
                        "keywords": ["equity"], "background": "MBA student, former consultant."})
+
+
+def chip_state(response, kind, value):
+    """For the chip of one option: (what tapping it does, its aria-pressed), read from the page's HTML."""
+    html = response.content.decode()
+    hidden = (f'<input type="hidden" name="kind" value="{kind}">'
+              f'<input type="hidden" name="value" value="{value}">')
+    match = re.search(r'name="action" value="(add|remove)">' + re.escape(hidden) +
+                      r'\s*<button type="submit" class="toggle-chip" aria-pressed="(true|false)"', html)
+    return match.groups() if match else None
 
 
 class ProfilePageTests(TestCase):
@@ -63,8 +74,11 @@ class ProfilePageTests(TestCase):
         page = self.client.get(self.url)
         self.assertContains(page, "Your job board is now personalised.")
         self.assertContains(page, "Your search")
-        for label in ["Product", "Strategy", "Fintech", "Seed", "New York", "equity"]:
-            self.assertContains(page, f"<span>{label}</span>", html=True)
+        for kind, value in [("role", "product"), ("role", "strategy"), ("industry", "fintech"), ("stage", "seed")]:
+            self.assertEqual(chip_state(page, kind, value), ("remove", "true"))  # ticked: tapping removes it
+        self.assertEqual(chip_state(page, "industry", "climate"), ("add", "false"))  # shown, not ticked
+        for label in ["New York", "equity"]:
+            self.assertContains(page, f'aria-label="Remove {label}"')
         self.assertEqual(fake_ai.call_args.kwargs["schema"], SCHEMA)
 
     @patch(CALL_AI, side_effect=AIError("down"))
@@ -74,7 +88,8 @@ class ProfilePageTests(TestCase):
         self.assertEqual(profile.about, SENTENCE)
         page = self.client.get(self.url)
         self.assertContains(page, "couldn&#x27;t read it right now")
-        self.assertContains(page, "Add more")
+        self.assertContains(page, "Nothing picked yet")
+        self.assertEqual(chip_state(page, "role", "product"), ("add", "false"))  # every option there, none ticked
 
     @patch(CALL_AI)
     def test_too_short_is_refused_without_calling_the_ai(self, fake_ai):
@@ -117,6 +132,148 @@ class ProfilePageTests(TestCase):
 
     def test_profile_link_in_navigation_when_logged_in(self):
         self.assertContains(self.client.get(reverse("jobs:list")), f'href="{self.url}"')
+
+
+class ToggleChipTests(TestCase):
+    """The "My search" groups: every option is a chip you tap on or off. Without JavaScript each tap is a normal form
+    post (page reloads); the page's script sends the same form asking for JSON and swaps in the re-drawn group."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(email="t@example.com", password=PASSWORD)
+        self.profile = Profile.objects.create(
+            user=self.user, about=SENTENCE, preferred_role_types=["product"], preferred_industries=["fintech"],
+            preferred_stages=["seed"], preferred_locations="New York", keywords=["equity"])
+        self.url = reverse("profiles:edit")
+        self.client.force_login(self.user)
+
+    def post(self, json=False, **data):
+        headers = {"Accept": "application/json"} if json else {}
+        return self.client.post(self.url, data, headers=headers)
+
+    def fresh(self):
+        return Profile.objects.get(pk=self.profile.pk)
+
+    def test_every_option_is_a_chip_ticked_or_not(self):
+        page = self.client.get(self.url)
+        for kind, value, state in [("role", "product", ("remove", "true")), ("role", "vc_investing", ("add", "false")),
+                                   ("industry", "fintech", ("remove", "true")), ("industry", "climate", ("add", "false")),
+                                   ("stage", "seed", ("remove", "true")), ("stage", "series_b_plus", ("add", "false"))]:
+            with self.subTest(kind=kind, value=value):
+                self.assertEqual(chip_state(page, kind, value), state)
+        for label in ["Role", "Industry", "Stage", "City", "Keywords"]:
+            self.assertContains(page, f">{label}</h3>")
+        self.assertContains(page, 'placeholder="e.g. Boston or Remote"')
+        self.assertContains(page, 'placeholder="e.g. equity, B2B"')
+        self.assertContains(page, 'id="toggle-status" role="status" aria-live="polite"')
+        self.assertNotContains(page, "<select")  # no more dropdowns
+        self.assertNotContains(page, "Add more")
+
+    def test_toggle_on_and_off_with_a_normal_post(self):
+        response = self.post(action="add", kind="industry", value="climate")
+        self.assertRedirects(response, self.url)
+        self.assertEqual(self.fresh().preferred_industries, ["fintech", "climate"])
+        self.assertEqual(chip_state(self.client.get(self.url), "industry", "climate"), ("remove", "true"))
+        self.post(action="remove", kind="industry", value="climate")
+        self.assertEqual(self.fresh().preferred_industries, ["fintech"])
+        self.assertEqual(chip_state(self.client.get(self.url), "industry", "climate"), ("add", "false"))
+
+    def test_json_answer_for_the_script(self):
+        response = self.post(json=True, action="add", kind="stage", value="series_a")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/json")
+        answer = response.json()
+        self.assertEqual(answer["changed"], True)
+        self.assertEqual(answer["message"], "Added Series A")
+        self.assertIn('id="toggle-stage"', answer["html"])
+        self.assertIn('name="csrfmiddlewaretoken"', answer["html"])  # the new chips can be posted again
+        self.assertEqual(chip_state(response_of(answer["html"]), "stage", "series_a"), ("remove", "true"))
+        self.assertEqual(self.fresh().preferred_stages, ["seed", "series_a"])
+
+        answer = self.post(json=True, action="remove", kind="stage", value="seed").json()
+        self.assertEqual((answer["changed"], answer["message"]), (True, "Removed Seed"))
+        self.assertEqual(self.fresh().preferred_stages, ["series_a"])
+
+        answer = self.post(json=True, action="add", kind="location", value="  Boston ").json()
+        self.assertEqual(answer["message"], "Added Boston")
+        self.assertIn('aria-label="Remove Boston"', answer["html"])
+        self.assertEqual(self.fresh().preferred_locations, "New York, Boston")
+
+        answer = self.post(json=True, action="add", kind="keyword", value="EQUITY").json()
+        self.assertEqual((answer["changed"], answer["message"]), (False, "EQUITY is already in your search"))
+
+    def test_unknown_kinds_and_values_are_ignored(self):
+        before = (self.profile.preferred_role_types, self.profile.preferred_industries, self.profile.preferred_stages)
+        self.post(action="add", kind="industry", value="space-mining")
+        self.post(action="add", kind="role", value="astronaut")
+        self.post(action="add", kind="salary", value="1000000")
+        self.post(action="add", kind="location", value="   ")
+        answer = self.post(json=True, action="add", kind="stage", value="ipo").json()
+        self.assertEqual((answer["changed"], answer["message"]), (False, ""))
+        self.assertEqual(self.post(json=True, action="add", kind="salary", value="1").status_code, 400)
+        profile = self.fresh()
+        self.assertEqual((profile.preferred_role_types, profile.preferred_industries, profile.preferred_stages), before)
+        self.assertEqual((profile.preferred_locations, profile.keywords), ("New York", ["equity"]))
+
+    def test_limits_are_kept(self):
+        for i in range(MAX_LOCATIONS + 2):
+            self.post(action="add", kind="location", value=f"City {i}")
+        for i in range(MAX_KEYWORDS + 2):
+            self.post(action="add", kind="keyword", value=f"word {i}")
+        self.post(action="add", kind="keyword", value="x" * 100)
+        profile = self.fresh()
+        self.assertEqual(len(profile.location_list()), MAX_LOCATIONS)
+        self.assertEqual(len(profile.keywords), MAX_KEYWORDS)
+        answer = self.post(json=True, action="add", kind="location", value="Paris").json()
+        self.assertEqual(answer["changed"], False)
+        self.assertEqual(answer["message"], f"You can add up to {MAX_LOCATIONS} cities. Remove one to add another.")
+        self.assertNotIn('name="value" maxlength', answer["html"])  # the box is gone while the list is full
+        page = self.client.get(self.url)
+        self.assertContains(page, "That&rsquo;s the most we keep", count=2)
+        self.post(action="add", kind="keyword", value="one more")  # without JavaScript: said after the reload
+        self.assertContains(self.client.get(self.url), "You can add up to 6 keywords")
+        self.post(action="remove", kind="keyword", value="word 0")
+        self.post(action="add", kind="keyword", value="b2b")
+        self.assertIn("b2b", self.fresh().keywords)
+
+    def test_page_works_with_no_chips(self):
+        Profile.objects.filter(pk=self.profile.pk).update(
+            preferred_role_types=[], preferred_industries=[], preferred_stages=[], preferred_locations="", keywords=[])
+        page = self.client.get(self.url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Nothing picked yet")
+        self.assertNotContains(page, 'aria-pressed="true"')
+        self.assertContains(page, 'aria-pressed="false"', count=5 + 10 + 4)  # every role, industry and stage
+        self.assertContains(page, 'id="toggle-location-input"')
+        self.assertContains(page, 'id="toggle-keyword-input"')
+        self.post(action="add", kind="role", value="operations")
+        self.assertEqual(self.fresh().preferred_role_types, ["operations"])
+
+    def test_csrf_token_is_required(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        for headers in ({}, {"Accept": "application/json"}):
+            with self.subTest(headers=headers):
+                response = client.post(self.url, {"action": "add", "kind": "industry", "value": "climate"}, headers=headers)
+                self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.fresh().preferred_industries, ["fintech"])
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', client.get(self.url).content.decode())[1]
+        response = client.post(self.url, {"action": "add", "kind": "industry", "value": "climate",
+                                          "csrfmiddlewaretoken": token}, headers={"Accept": "application/json"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.fresh().preferred_industries, ["fintech", "climate"])
+
+    def test_logged_out_json_request_is_sent_to_login(self):
+        self.client.logout()
+        response = self.post(json=True, action="add", kind="industry", value="climate")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.fresh().preferred_industries, ["fintech"])
+
+
+def response_of(html):
+    """Wrap a bit of HTML so chip_state can read it."""
+    class Page:
+        content = html.encode()
+    return Page
 
 
 class ParsePreferencesTests(SimpleTestCase):
