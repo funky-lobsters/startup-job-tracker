@@ -376,7 +376,8 @@ def yc_stage_guess(facts):
 
 
 def unique_name(name):
-    """Company names are unique; two different startups can share one ("Atlas"). Add a number if needed."""
+    """Company names must be unique. Same-named startups are normally left for the team (same_name_elsewhere), so
+    this is only a safety net, e.g. when two leads with the same name are added in one run; it adds a number."""
     candidate, number = name, 2
     while Company.objects.filter(name__iexact=candidate).exists():
         candidate, number = f"{name} ({number})", number + 1
@@ -515,7 +516,8 @@ class _Links(HTMLParser):
 def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, read_pages=True, log=print):
     """Find leads, check up to `limit` of them, add the good ones. Returns a summary dict."""
     reset_caches()
-    summary = {"new_leads": 0, "checked": 0, "added": 0, "rejected": 0, "already_listed": 0, "jobs": 0, "problems": []}
+    summary = {"new_leads": 0, "checked": 0, "added": 0, "rejected": 0, "already_listed": 0, "check_by_hand": 0,
+               "jobs": 0, "problems": []}
     if "yc" in sources:
         try:
             summary["new_leads"] += find_yc_leads(min_year)
@@ -547,10 +549,11 @@ def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, read_pages
             summary["added"] += 1
             summary["jobs"] += check.counts.get("created", 0)
             log(f"+ {check.company.name}: added ({check.reason})")
-        elif lead.status in (ScoutLead.Status.ALREADY_LISTED, ScoutLead.Status.CHECK_BY_HAND):
+        elif lead.status == ScoutLead.Status.CHECK_BY_HAND:
+            summary["check_by_hand"] += 1
+            log(f"? {lead.name}: {check.reason}")
+        elif lead.status == ScoutLead.Status.ALREADY_LISTED:
             summary["already_listed"] += 1
-            if lead.status == ScoutLead.Status.CHECK_BY_HAND:
-                log(f"? {lead.name}: {check.reason}")
         else:
             summary["rejected"] += 1
             log(f"- {lead.name}: not added ({check.reason})")

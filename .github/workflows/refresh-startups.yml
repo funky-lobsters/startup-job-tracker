@@ -131,6 +131,7 @@ jobs:
             echo "::warning::Couldn't use the ${{ matrix.site }} database (not reachable, or not on this code version yet); skipping."; exit 0
           fi
           case "$LIMIT" in ''|*[!0-9]*) echo "::warning::'$LIMIT' isn't a number; using 60."; LIMIT=60 ;; esac
+          LIMIT=$(( 10#$LIMIT ))   # "08" means 8 (not an octal number)
           site_limit=$(( LIMIT / ${{ matrix.share }} )); [ "$site_limit" -ge 1 ] || site_limit=1
           scout_status=0
           if python manage.py help scout_companies > /dev/null 2>&1; then
@@ -153,7 +154,7 @@ jobs:
             echo "- Code version: \`${{ steps.version.outputs.commit }}\`"
             if [ -f scout.log ]; then
               echo "- $(tail -n 1 scout.log)"; echo ""; echo '```'
-              { grep '^+ ' scout.log || echo "(no new startups today)"; } | head -50   # grep finding nothing is fine
+              grep -m 50 '^+ ' scout.log || echo "(no new startups today)"   # first 50; finding none is fine
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -56,5 +56,6 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING(problem))
         self.stdout.write(self.style.SUCCESS(
             f"Done: {summary['new_leads']} new leads found; checked {summary['checked']}: {summary['added']} added "
-            f"({summary['jobs']} jobs), {summary['rejected']} not added, {summary['already_listed']} already on the site."
+            f"({summary['jobs']} jobs), {summary['rejected']} not added, {summary['already_listed']} already on the site, "
+            f"{summary['check_by_hand']} to check by hand (admin -> Scout leads)."
         ))

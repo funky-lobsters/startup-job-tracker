@@ -271,6 +271,9 @@ python manage.py scout_companies --limit 150  # a bigger first run
   site says "too many requests" (those startups are simply checked on the next run).
 - **What it decided and why:** Django admin → **Scout leads** (every startup found, added or not, with the reason), and
   the log of each daily run on GitHub (Actions → **Refresh startups** → a run).
+- **"Check by hand" leads:** a startup with the same name as one we list but another website might be the same company
+  on a second domain, so the scout doesn't add it (that would show its jobs twice). Look at it in **Scout leads**: if
+  it's really a different startup, add it by hand under **Companies** (with its careers page); otherwise ignore it.
 - **Cost:** each AI look-up with web search is about a cent; a daily run is well under $1.
 
 ### Runs every day by itself (one-time setup)
