@@ -237,6 +237,10 @@ python manage.py import_jobs                                # pull their open jo
   `--dry-run` shows what would change without saving; `--company "Ramp"` imports one company.
 - **Staging / production:** you don't need to run it there by hand. `seed` runs on every start on Render and also
   imports the startups in `jobs/data/startups.csv` (turn off with `SEED_IMPORTS_REAL_JOBS=false` or `seed --skip-real-jobs`).
+  So a slow job board can't keep a sleeping site from waking up, that import and the logo colours share a **30-second
+  limit** (change it with the `SEED_IMPORT_SECONDS` environment variable in Render; `0` skips them at start-up), each
+  web request gives up after 8 seconds, and logos that couldn't be read aren't retried on every start. Whatever is
+  left over is listed in the Render log and done on the next start or by the daily "Refresh startups" action (issue #69).
   Most startups now come from the scout (next section); the CSV is for companies we want to add by hand.
 
 ## Startup scout: finding new startups by itself (issue #108)

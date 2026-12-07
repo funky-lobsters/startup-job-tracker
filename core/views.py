@@ -9,7 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from jobs.models import Company, Job
-from jobs.views import saved_job_ids
+from jobs.views import own_profile, saved_job_ids, show_search_banner
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,8 @@ def home(request):
         "hiring": hiring,
         "role_chips": [(value, label) for value, label in Job.RoleType.choices if value != Job.RoleType.OTHER],
         "saved_job_ids": saved_job_ids(request.user),
+        # Logged-in students who haven't said what they're looking for yet get a small banner (issue #131).
+        "show_search_banner": show_search_banner(request.user, own_profile(request.user)),
     })
 
 

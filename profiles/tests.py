@@ -407,3 +407,89 @@ class MatchingTests(TestCase):
         response = self.client.get(reverse("jobs:detail", args=[self.best.pk]))
         self.assertContains(response, "Matches your search: Product · Fintech · Seed · New York · equity")
         self.assertNotContains(self.client.get(reverse("jobs:detail", args=[self.none.pk])), "Matches your search")
+
+
+BANNER = "Tell us what you&rsquo;re looking for to see your best matches first"
+PICK_BANNER = "Pick a few preferences to see your best matches first"
+
+
+class SearchBannerTests(TestCase):
+    """Issue #131: until students say what they're looking for, Home and Jobs invite them to (one banner per page)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(email="new@example.com", password=PASSWORD)
+        company = Company.objects.create(name="Acme", industry=Company.Industry.FINTECH)
+        Job.objects.create(company=company, title="Product Lead", role_type=Job.RoleType.PRODUCT,
+                           location="New York", posted_date=date(2026, 11, 1), apply_url="https://example.com/1")
+        self.pages = [reverse("home"), reverse("jobs:list")]
+
+    def assert_banner(self, shown, text=BANNER):
+        for url in self.pages:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                for wording in (BANNER, PICK_BANNER):
+                    if shown and wording == text:
+                        self.assertContains(response, wording, count=1)
+                    else:
+                        self.assertNotContains(response, wording)
+                if shown:
+                    self.assertContains(response, f'href="{reverse("profiles:edit")}"')
+                self.assertContains(response, "personalise-hint", count=1 if shown else 0)  # never a second nudge
+
+    def test_logged_out_visitors_see_no_banner(self):
+        self.assert_banner(shown=False)
+
+    def test_shown_without_a_profile(self):
+        self.client.force_login(self.user)
+        self.assert_banner(shown=True)
+
+    def test_shown_with_an_empty_profile(self):
+        Profile.objects.create(user=self.user, background="MBA student")  # saved, but no sentence and no chips
+        self.client.force_login(self.user)
+        self.assert_banner(shown=True)
+
+    def test_a_sentence_without_chips_asks_them_to_pick_some(self):
+        # The AI couldn't read the sentence (or found nothing), or they removed every chip: nothing to match yet.
+        Profile.objects.create(user=self.user, about=SENTENCE)
+        self.client.force_login(self.user)
+        self.assert_banner(shown=True, text=PICK_BANNER)
+        self.assertNotContains(self.client.get(reverse("jobs:list")), "My search")  # no tabs: one nudge only
+
+    def test_hidden_once_they_wrote_a_sentence_and_have_chips(self):
+        Profile.objects.create(user=self.user, about=SENTENCE, preferred_role_types=["product"])
+        self.client.force_login(self.user)
+        self.assert_banner(shown=False)
+
+    def test_the_banner_never_adds_a_query(self):
+        """Home and Jobs make the same number of queries whichever banner shows (none, "tell us" or "pick")."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def queries(url):
+            with CaptureQueriesContext(connection) as captured:
+                self.client.get(url)
+            return len(captured)
+
+        self.client.force_login(self.user)
+        for url in self.pages:
+            with self.subTest(url=url):
+                Profile.objects.filter(user=self.user).delete()
+                no_profile = queries(url)  # "Tell us what you're looking for"
+                profile = Profile.objects.create(user=self.user, about=SENTENCE)
+                self.assertEqual(queries(url), no_profile)  # "Pick a few preferences"
+                if url == reverse("home"):  # Jobs ranks and draws matches once there are chips: other queries
+                    profile.preferred_role_types = ["product"]
+                    profile.save()
+                    self.assertEqual(queries(url), no_profile)  # no banner
+
+    def test_hidden_once_they_picked_any_chip(self):
+        Profile.objects.create(user=self.user, preferred_locations="Boston")
+        self.client.force_login(self.user)
+        self.assert_banner(shown=False)
+        self.assertContains(self.client.get(reverse("jobs:list")), "My search")  # the personalised tabs instead
+
+    def test_skip_link_only_on_the_first_question(self):
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("profiles:edit")), "Skip for now")
+        Profile.objects.create(user=self.user, about=SENTENCE)
+        self.assertNotContains(self.client.get(reverse("profiles:edit") + "?edit=1"), "Skip for now")

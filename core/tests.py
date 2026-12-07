@@ -300,12 +300,13 @@ class HomeNewestJobsTests(TestCase):
         self.make_jobs(5)
         self.client.force_login(self.user)
         # session, user, saved jobs, open job count, ticker companies, and 3 for "Latest jobs" (issue #97:
-        # companies' newest dates, same-day tie-break, the chosen jobs with their companies)
-        with self.assertNumQueries(8):
+        # companies' newest dates, same-day tie-break, the chosen jobs with their companies), and their search profile
+        # for the "tell us what you're looking for" banner (issue #131: one query, never more)
+        with self.assertNumQueries(9):
             self.client.get(reverse("home"))
         self.make_jobs(20, company=Company.objects.create(name="More Co"))
         self.make_company_jobs(10)  # many companies: still no query per company (issue #97)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(reverse("home"))
 
 

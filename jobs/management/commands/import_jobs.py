@@ -67,9 +67,6 @@ class Command(BaseCommand):
         left_for_later = []
         slowed_down = set()
         for company in companies:
-            if deadline is not None and time.monotonic() > deadline:
-                left_for_later.append(company.name)
-                continue
             board = parse_careers_url(company.careers_url)
             if board is None:
                 # No careers page any more, or one we can't read: jobs we imported for it before can't be kept
@@ -83,6 +80,10 @@ class Command(BaseCommand):
                     self.stdout.write(f"{company.name}: no careers page any more, {closed} previously imported jobs closed.")
                 continue
             provider, board_name = board
+            if deadline is not None and time.monotonic() >= deadline:
+                # Time is up: no new download starts (companies without a board above need no network, so they still run).
+                left_for_later.append(company.name)
+                continue
             if provider in slowed_down:
                 problems.append(f"{company.name}: skipped this run ({provider.label} asked us to slow down). "
                                 "Its jobs were left unchanged.")

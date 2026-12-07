@@ -57,6 +57,12 @@ class Profile(models.Model):
         return bool(self.preferred_role_types or self.preferred_industries or self.preferred_stages
                     or self.location_list() or self.keywords)
 
+    @property
+    def has_search(self):
+        """True once the person told us what they're looking for (a sentence) or picked any chip. Until then, Home and
+        Jobs show a small banner inviting them to (issue #131)."""
+        return bool(self.about.strip() or self.is_personalised)
+
     def stage_labels(self):
         labels = dict(STAGE_CHOICES)
         return [labels[key] for key in self.preferred_stages if key in labels]

@@ -8,6 +8,7 @@ class CompanyAdmin(admin.ModelAdmin):
     list_display = ("name", "stage", "location", "careers_url", "discovered_via", "yc_batch", "jobs_refreshed_at")
     list_filter = ("stage", "industry", "discovered_via")
     search_fields = ("name",)
+    readonly_fields = ("brand_tint_tried_at",)  # set by pick_brand_tints (issue #69)
 
 
 @admin.register(Job)

@@ -65,6 +65,9 @@ class Company(models.Model):
         validators=[RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Use a hex colour like #F1F7C9.")],
         help_text="Very light colour from the logo, like #F1F7C9. Leave empty to pick it automatically from the logo.",
     )
+    # Last time `pick_brand_tints` tried this company's logo (issue #69). When the app starts, seed only tries companies
+    # never tried before, so a logo that can't be read doesn't cost time on every start; the daily GitHub Action retries.
+    brand_tint_tried_at = models.DateTimeField("house colour last tried", null=True, blank=True)
 
     class Meta:
         ordering = ["name"]
