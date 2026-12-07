@@ -157,7 +157,12 @@ class Command(BaseCommand):
             return
         if result.get("boards"):
             # The page embeds a job board we can read: switch the company to it (exact data, no AI needed from now on).
+            from jobs.scout import board_owner
+
             for provider, board_name in result["boards"]:
+                owner = board_owner(provider, board_name)
+                if owner and owner.pk != company.pk:
+                    continue  # another company we list already uses that board: never show its jobs twice
                 try:
                     postings = fetch_jobs(provider, board_name)
                 except JobBoardError:

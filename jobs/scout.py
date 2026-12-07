@@ -233,6 +233,10 @@ def check_lead(lead, use_ai=True, all_roles=False, read_pages=True):
         if not profile:
             profile, ai_note = ai_profile(lead)
         for page_url in careers_pages(lead.website, profile.get("careers_url")):
+            owner = Company.objects.filter(careers_url=page_url).first()
+            if owner:
+                tried.append(f"careers page {page_url} already belongs to {owner.name}, which we list")
+                continue
             try:
                 result = page_reader.read_careers_page(lead.name, page_url)
             except page_reader.PageReadError as error:
@@ -240,6 +244,11 @@ def check_lead(lead, use_ai=True, all_roles=False, read_pages=True):
                 continue
             if result.get("boards"):  # the page (after its JavaScript ran) embeds a job board after all
                 for provider, board in result["boards"]:
+                    owner = board_owner(provider, board)
+                    if owner:
+                        tried.append(f"{Job.Source(provider).label} board {board!r} already belongs to {owner.name}, "
+                                     "which we list")
+                        continue
                     try:
                         postings = fetch_jobs(provider, board)
                     except JobBoardError:
@@ -323,9 +332,8 @@ def careers_pages(website, ai_suggestion=""):
     pages = careers_links(website)
     suggestion = scout_ai.clean_website(ai_suggestion, keep_path=True) if ai_suggestion else ""
     if suggestion and suggestion not in pages and not parse_careers_url(suggestion):
-        home = scout_ai.domain_of(website)
         host = scout_ai.domain_of(suggestion)
-        if host.endswith(home) or host.endswith(CAREERS_PAGE_HOSTS):
+        if same_site(host, scout_ai.domain_of(website)) or any(same_site(host, h) for h in CAREERS_PAGE_HOSTS):
             pages.append(suggestion)
     return pages[:2]
 

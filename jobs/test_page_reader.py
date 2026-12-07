@@ -5,6 +5,7 @@ AI's answers are fixed JSON. Companies and pages are made up.
 """
 
 import json
+import types
 from datetime import date
 from io import StringIO
 from unittest.mock import patch
@@ -19,6 +20,7 @@ from .models import Company, Job, ScoutLead
 from .test_scout import FakeWeb, ashby_feed
 
 TODAY = date(2026, 12, 7)
+REAL_RENDER = page_reader.render_in_browser  # the real one (most tests replace it with "no browser")
 
 CAREERS_HTML = b"""<html><head><title>Careers</title><script>var secret = "Head of Rocket Science";</script></head>
 <body><h1>Join Nova</h1><p>We're a seed-stage health startup in New York.</p>
@@ -245,3 +247,83 @@ class JobPageLabelTests(TestCase):
         Job.objects.filter(pk=job.pk).update(source=Job.Source.ASHBY)
         page = self.client.get(f"/jobs/{job.pk}/").content.decode()
         self.assertNotIn("Our AI read this job", page)
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", SCOUT_READS_CAREERS_PAGES=True)
+class PageReaderSafetyTests(PageReaderTestCase):
+    PROFILE = ScoutReadsCareersPageTests.PROFILE
+
+    def test_careers_page_of_a_company_we_list_is_not_used_again(self):
+        Company.objects.create(name="Nova Labs", website="https://novalabs.example.org",
+                               careers_url="https://nova.example.org/careers")
+        ScoutLead.objects.create(domain="nova.example.org", name="Nova", website="https://nova.example.org",
+                                 found_via=Company.Discovery.WEB_SEARCH)
+        self.web({"https://nova.example.org": b'<a href="/careers">Careers</a>', "https://nova.example.org/careers": CAREERS_HTML})
+        page_ai, _ = self.ai(self.PROFILE)
+        scout.run(sources=set(), limit=10, min_year=2024, topics=[], use_ai=True, log=lambda line: None)
+        self.assertEqual(Company.objects.count(), 1)
+        self.assertIn("already belongs to Nova Labs", ScoutLead.objects.get().reason)
+        page_ai.assert_not_called()
+
+    def test_ai_suggested_page_must_be_on_the_startups_site_or_a_known_host(self):
+        self.web({})
+        self.assertEqual(scout.careers_pages("https://nova.example.org", "https://jobs.nova.example.org/open"),
+                         ["https://jobs.nova.example.org/open"])
+        self.assertEqual(scout.careers_pages("https://nova.example.org", "https://nova.notion.site/Jobs-123"),
+                         ["https://nova.notion.site/Jobs-123"])
+        for elsewhere in ["https://evilnotion.site/jobs", "https://notnova.example.org/jobs", "https://other.example.com/jobs"]:
+            self.assertEqual(scout.careers_pages("https://nova.example.org", elsewhere), [], elsewhere)
+
+    def test_browser_refuses_private_addresses(self):
+        """The real render_in_browser with a fake Playwright: requests to private addresses are blocked."""
+        decisions = {}
+
+        class FakeRoute:
+            def __init__(self, url):
+                self.request = type("Request", (), {"url": url})()
+
+            def continue_(self):
+                decisions[self.request.url] = "loaded"
+
+            def abort(self):
+                decisions[self.request.url] = "blocked"
+
+        class FakePage:
+            def route(self, pattern, handler):
+                self.handler = handler
+
+            def goto(self, url, **options):
+                for request in [url, "http://intranet.example.org/admin", "https://cdn.example.org/app.js", "file:///etc/x"]:
+                    self.handler(FakeRoute(request))
+
+            def content(self):
+                return "<html>Careers</html>"
+
+        class FakePlaywright:
+            def __enter__(self):
+                browser = type("Browser", (), {"new_page": lambda self, **o: FakePage(), "close": lambda self: None})()
+                return type("PW", (), {"chromium": type("C", (), {"launch": lambda self: browser})()})()
+
+            def __exit__(self, *args):
+                return False
+
+        sync_api = types.ModuleType("playwright.sync_api")
+        sync_api.Error = RuntimeError
+        sync_api.sync_playwright = FakePlaywright
+        ips = {"nova.example.org": "93.184.215.14", "cdn.example.org": "93.184.215.15", "intranet.example.org": "10.0.0.5"}
+
+        def resolve(host, port):
+            return [(2, 1, 6, "", (ips[host], 0))]
+
+        with patch.dict("sys.modules", {"playwright": types.ModuleType("playwright"), "playwright.sync_api": sync_api}), \
+                patch("jobs.job_boards.socket.getaddrinfo", side_effect=resolve):
+            self.assertEqual(REAL_RENDER("https://nova.example.org/careers"), "<html>Careers</html>")
+            self.assertEqual(decisions, {"https://nova.example.org/careers": "loaded",
+                                         "http://intranet.example.org/admin": "blocked",
+                                         "https://cdn.example.org/app.js": "loaded", "file:///etc/x": "blocked"})
+            with self.assertRaises(page_reader.PageReadError):
+                REAL_RENDER("https://intranet.example.org/careers")
+
+    def test_without_playwright_the_page_is_downloaded(self):
+        with patch.dict("sys.modules", {"playwright": None, "playwright.sync_api": None}):
+            self.assertIsNone(REAL_RENDER("https://nova.example.org/careers"))

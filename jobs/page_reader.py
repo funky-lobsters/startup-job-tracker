@@ -104,22 +104,45 @@ def get_page(url):
 
 
 def render_in_browser(url):
-    """The page's HTML from a real (invisible) Chromium, or None if Playwright isn't installed or it failed."""
+    """The page's HTML from a real (invisible) Chromium, or None if Playwright isn't installed or it failed.
+
+    Like download(), the browser never loads anything from a private or internal address: every request the page
+    makes (redirects, scripts, frames) is checked first and blocked if it isn't a public web address."""
     try:
         from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import sync_playwright
     except ImportError:
         return None
-    from .job_boards import USER_AGENT
+    from .job_boards import USER_AGENT, PrivateAddress, check_public
+
+    public = {}
+
+    def guard(route):
+        target = route.request.url
+        host = urlsplit(target).hostname or ""
+        if urlsplit(target).scheme not in ("http", "https", "data", "blob"):
+            return route.abort()
+        if host and host not in public:
+            try:
+                check_public(target)
+                public[host] = True
+            except PrivateAddress:
+                public[host] = False
+        return route.continue_() if public.get(host, True) else route.abort()
+
     try:
+        check_public(url)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
                 page = browser.new_page(user_agent=USER_AGENT)
+                page.route("**/*", guard)
                 page.goto(url, wait_until="networkidle", timeout=BROWSER_TIMEOUT_MS)
                 return page.content()
             finally:
                 browser.close()
+    except PrivateAddress:
+        raise PageReadError("the careers page points to a private address")
     except (PlaywrightError, OSError):
         return None
 
