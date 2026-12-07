@@ -123,10 +123,12 @@ jobs:
           if python manage.py migrate --check > /dev/null 2>&1; then :; else
             echo "::warning::Couldn't use the ${{ matrix.site }} database (not reachable, or not on this code version yet); skipping."; exit 0
           fi
+          case "$LIMIT" in ''|*[!0-9]*) echo "::warning::'$LIMIT' isn't a number; using 60."; LIMIT=60 ;; esac
+          site_limit=$(( LIMIT / ${{ matrix.share }} )); [ "$site_limit" -ge 1 ] || site_limit=1
           scout_status=0
           if python manage.py help scout_companies > /dev/null 2>&1; then
             # A scout crash must not stop the job refresh below, but it does turn this run red at the end.
-            python manage.py scout_companies --limit "$(( LIMIT / ${{ matrix.share }} ))" --topics "${{ matrix.topics }}" \
+            python manage.py scout_companies --limit "$site_limit" --topics "${{ matrix.topics }}" \
               | tee scout.log || scout_status=$?
           else
             echo "::notice::${{ matrix.site }} runs a version without the scout yet; only refreshing jobs."
@@ -142,5 +144,9 @@ jobs:
             echo "### Refresh startups: ${{ matrix.site }}"
             echo ""
             echo "- Code version: \`${{ steps.version.outputs.commit }}\`"
-            if [ -f scout.log ]; then echo "- $(tail -n 1 scout.log)"; echo ""; echo '```'; grep '^+ ' scout.log | head -50; echo '```'; fi
+            if [ -f scout.log ]; then
+              echo "- $(tail -n 1 scout.log)"; echo ""; echo '```'
+              { grep '^+ ' scout.log || echo "(no new startups today)"; } | head -50   # grep finding nothing is fine
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

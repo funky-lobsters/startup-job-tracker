@@ -48,9 +48,9 @@ class Company(models.Model):
     # How we found it: added by the team (CSV / admin) or by the scout (`manage.py scout_companies`, issue #108).
     discovered_via = models.CharField(max_length=20, choices=Discovery.choices, blank=True, default=Discovery.TEAM)
     yc_batch = models.CharField("YC batch", max_length=30, blank=True, help_text='e.g. "Winter 2026"; empty if not a YC company.')
-    # Last time `import_jobs` read this company's job board successfully. Imports with a time limit start with the
-    # companies that waited longest, so over a few runs every company gets refreshed.
-    jobs_refreshed_at = models.DateTimeField(null=True, blank=True)
+    # Last time `import_jobs` tried to refresh this company's jobs (even if its board failed). Imports with a time limit
+    # start with the companies that waited longest, so over a few runs every company gets its turn.
+    jobs_refreshed_at = models.DateTimeField("jobs last refreshed or tried", null=True, blank=True)
     # Web address of a square logo image (issue #72). Leave empty to use the website's icon from Google.
     # We store the address, not the file: the course doesn't allow uploads on the server's disk.
     logo_url = models.URLField(
@@ -177,6 +177,7 @@ class ScoutLead(models.Model):
         ADDED = "added", "Added to the site"
         REJECTED = "rejected", "Not added"
         ALREADY_LISTED = "already_listed", "Already on the site"
+        CHECK_BY_HAND = "check_by_hand", "Same name as a company we list: check by hand"
 
     domain = models.CharField(max_length=255, unique=True, help_text='The website without https:// and www., e.g. "acme.com".')
     name = models.CharField(max_length=200)

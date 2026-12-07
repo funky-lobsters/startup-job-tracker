@@ -316,12 +316,18 @@ class CheckLeadTests(ScoutTestCase):
         self.assertEqual(Company.objects.count(), 1)
         self.assertEqual(Job.objects.count(), 1)
 
-    def test_same_name_different_startup_gets_a_number(self):
+    def test_same_name_other_website_is_left_for_the_team(self):
         Company.objects.create(name="Acme", website="https://acme-robots.example.org")
         self.yc_lead()
         self.web({f"{YC}/companies/acme/jobs": yc_jobs_page("acme", yc_job("acme", 1, "Chief of Staff"))})
-        self.assertEqual(self.run_scout()["added"], 1)  # same name, different website: a different startup
-        self.assertEqual(sorted(Company.objects.values_list("name", flat=True)), ["Acme", "Acme (2)"])
+        lines = []
+        self.run_scout(log=lines.append)
+        self.assertEqual(Company.objects.count(), 1)  # maybe the same startup on a second domain: never listed twice
+        lead = ScoutLead.objects.get()
+        self.assertEqual(lead.status, ScoutLead.Status.CHECK_BY_HAND)
+        self.assertIn("same name as Acme (acme-robots.example.org) but another website", lead.reason)
+        self.assertTrue(lines[0].startswith("? Acme: same name"))
+        self.assertEqual(self.run_scout()["checked"], 0)  # not re-checked every day
 
     def test_same_name_without_a_website_counts_as_listed(self):
         Company.objects.create(name="ACME")
@@ -359,6 +365,9 @@ class CheckLeadTests(ScoutTestCase):
         def denied(url, **kwargs):
             raise JobBoardError("forbidden", status=403)
         with patch("jobs.scout.download", side_effect=denied):
+            self.assertFalse(scout.allowed_by_robots("https://acme.example.org/careers"))
+        scout.reset_caches()
+        with patch("jobs.scout.download", side_effect=JobBoardError("server error", status=503)):
             self.assertFalse(scout.allowed_by_robots("https://acme.example.org/careers"))
         scout.reset_caches()
         with patch("jobs.scout.download", side_effect=JobBoardError("not found", status=404)):
@@ -668,3 +677,23 @@ class QuickStartUpImportTests(TestCase):
 class MarkdownListTests(SimpleTestCase):
     def test_blank_lines_between_bullets_keep_one_list(self):
         self.assertEqual(markdown_to_html("- one\n\n- two\n\nAfter"), "<ul><li>one</li><li>two</li></ul><p>After</p>")
+
+
+class DryRunTests(TestCase):
+    def test_dry_run_changes_nothing_even_for_failed_boards(self):
+        broken = Company.objects.create(name="Broken", careers_url="https://jobs.ashbyhq.com/broken")
+        with patch("jobs.management.commands.import_jobs.fetch_jobs", side_effect=JobBoardError("down")):
+            call_command("import_jobs", "--dry-run", stdout=StringIO())
+        broken.refresh_from_db()
+        self.assertIsNone(broken.jobs_refreshed_at)
+
+
+class LogoDownloadTests(SimpleTestCase):
+    def test_logo_from_a_private_address_is_refused(self):
+        from jobs import tints
+        with override_settings(TESTING=False), \
+                patch("jobs.job_boards.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("169.254.169.254", 0))]), \
+                patch.object(__import__("jobs.job_boards", fromlist=["_opener"])._opener, "open") as opened, \
+                self.assertRaises(tints.TintError):
+            tints.fetch_image("https://logos.example.org/acme.png")
+        opened.assert_not_called()

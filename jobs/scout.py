@@ -184,6 +184,11 @@ def check_lead(lead, use_ai=True, all_roles=False):
     if existing:
         return finish(lead, Check(False, f"already on the site as {existing.name}", company=existing),
                       status=ScoutLead.Status.ALREADY_LISTED)
+    namesake = same_name_elsewhere(lead)
+    if namesake:
+        return finish(lead, Check(False, f"same name as {namesake.name} ({namesake.domain}) but another website: "
+                                         "possibly the same startup, so not added automatically. Check by hand in the "
+                                         "admin.", company=namesake), status=ScoutLead.Status.CHECK_BY_HAND)
 
     profile, ai_note = {}, ""
     boards = boards_on_website(lead.website)
@@ -245,14 +250,18 @@ def finish(lead, check, status):
 
 
 def existing_company(lead):
-    """A company we already list with the same website domain (or the same name, if we don't know its website).
-
-    Two different startups can share a name ("Atlas"): a same-named company with another website is a different
-    startup, and gets a number added to its name (unique_name)."""
+    """A company we already list with the same website domain, or the same name if we don't know its website."""
     for company in Company.objects.exclude(website=""):
         if company.domain and company.domain == lead.domain:
             return company
     return Company.objects.filter(name__iexact=lead.name, website="").first()
+
+
+def same_name_elsewhere(lead):
+    """A listed company with the same name but another website: maybe a different startup ("Atlas"), maybe the same
+    one under a second domain (acme.ai and acme.com). We can't tell, and listing one startup twice would show its jobs
+    twice, so the scout leaves it for the team to decide (admin -> Scout leads)."""
+    return Company.objects.filter(name__iexact=lead.name).exclude(website="").first()
 
 
 def board_owner(provider, board):
@@ -402,8 +411,9 @@ def allowed_by_robots(url):
             rules.parse(download(root + "/robots.txt", accept="text/plain", timeout=10, max_bytes=500_000)
                         .decode("utf-8", errors="replace").splitlines())
         except JobBoardError as error:
-            if getattr(error, "status", None) in (401, 403):
-                rules.disallow_all = True  # the site refuses automated visitors altogether
+            status = getattr(error, "status", None)
+            if status in (401, 403) or (status or 0) >= 500:
+                rules.disallow_all = True  # refuses automated visitors, or its rules can't be read right now
             else:
                 rules.parse([])  # no robots.txt (or it couldn't be read): everything is allowed
         _robots_cache[root] = rules
@@ -472,8 +482,10 @@ def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, log=print)
             summary["added"] += 1
             summary["jobs"] += check.counts.get("created", 0)
             log(f"+ {check.company.name}: added ({check.reason})")
-        elif lead.status == ScoutLead.Status.ALREADY_LISTED:
+        elif lead.status in (ScoutLead.Status.ALREADY_LISTED, ScoutLead.Status.CHECK_BY_HAND):
             summary["already_listed"] += 1
+            if lead.status == ScoutLead.Status.CHECK_BY_HAND:
+                log(f"? {lead.name}: {check.reason}")
         else:
             summary["rejected"] += 1
             log(f"- {lead.name}: not added ({check.reason})")

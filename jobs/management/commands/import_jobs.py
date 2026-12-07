@@ -56,7 +56,7 @@ class Command(BaseCommand):
                 raise CommandError(f"No company named {options['company']!r} with a careers page.")
         if not companies.exclude(careers_url=""):
             self.stdout.write(self.style.WARNING("No companies have a careers page yet, so there is nothing to import."))
-        dry_run = options["dry_run"]
+        dry_run = self.dry_run = options["dry_run"]
         deadline = None
         if options["max_seconds"] is not None:
             deadline = time.monotonic() + options["max_seconds"]
@@ -128,10 +128,10 @@ class Command(BaseCommand):
             f"{len(problems)} compan{'y' if len(problems) == 1 else 'ies'} with problems."
         ))
 
-    @staticmethod
-    def tried(company):
+    def tried(self, company):
         """A board that failed still goes to the back of the queue, so it can't take every start-up's time budget."""
-        Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=timezone.now())
+        if not self.dry_run:
+            Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=timezone.now())
 
     @staticmethod
     def save(work, dry_run):
