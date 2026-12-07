@@ -68,13 +68,13 @@ class CheckJobsTests(SimpleTestCase):
         first, second = postings
         self.assertEqual(first.apply_url, "https://nova.example.org/careers/chief-of-staff")
         self.assertEqual((first.location, first.employment_type, first.posted_date), ("New York, NY", "Full time", TODAY))
-        self.assertEqual(second.apply_url, "https://nova.example.org/careers#operations-lead")  # no link given
+        self.assertEqual(second.apply_url, "https://nova.example.org/careers#" + page_reader.slug("operations lead", "Remote"))
         self.assertEqual(second.workplace_type, "Remote")
 
     def test_made_up_links_and_locations_are_not_used(self):
         [posting] = self.check(ai_jobs({"title": "Chief of Staff", "location": "Paris, France",
                                         "link": "https://evil.example.org/phish"}))
-        self.assertEqual(posting.apply_url, "https://nova.example.org/careers#chief-of-staff")
+        self.assertTrue(posting.apply_url.startswith("https://nova.example.org/careers#chief-of-staff-"))
         self.assertEqual(posting.location, "Not listed")
 
     def test_bad_answer_is_an_error(self):
@@ -288,20 +288,41 @@ class PageReaderSafetyTests(PageReaderTestCase):
             def abort(self):
                 decisions[self.request.url] = "blocked"
 
-        class FakePage:
+        class FakeContext:
             def route(self, pattern, handler):
                 self.handler = handler
 
+            def new_page(self):
+                return FakePage(self)
+
+        class FakePage:
+            def __init__(self, context):
+                self.context = context
+
             def goto(self, url, **options):
                 for request in [url, "http://intranet.example.org/admin", "https://cdn.example.org/app.js", "file:///etc/x"]:
-                    self.handler(FakeRoute(request))
+                    self.context.handler(FakeRoute(request))
+                raise RuntimeError("Timeout 25000ms exceeded")  # slow page: what it showed so far is still used
+
+            def wait_for_load_state(self, state, **options):
+                raise RuntimeError("Timeout 6000ms exceeded")
 
             def content(self):
                 return "<html>Careers</html>"
 
+        contexts = []
+
+        class FakeBrowser:
+            def new_context(self, **options):
+                contexts.append(options)
+                return FakeContext()
+
+            def close(self):
+                pass
+
         class FakePlaywright:
             def __enter__(self):
-                browser = type("Browser", (), {"new_page": lambda self, **o: FakePage(), "close": lambda self: None})()
+                browser = FakeBrowser()
                 return type("PW", (), {"chromium": type("C", (), {"launch": lambda self: browser})()})()
 
             def __exit__(self, *args):
@@ -321,9 +342,122 @@ class PageReaderSafetyTests(PageReaderTestCase):
             self.assertEqual(decisions, {"https://nova.example.org/careers": "loaded",
                                          "http://intranet.example.org/admin": "blocked",
                                          "https://cdn.example.org/app.js": "loaded", "file:///etc/x": "blocked"})
+            self.assertEqual(contexts[0]["service_workers"], "block")
             with self.assertRaises(page_reader.PageReadError):
                 REAL_RENDER("https://intranet.example.org/careers")
 
     def test_without_playwright_the_page_is_downloaded(self):
         with patch.dict("sys.modules", {"playwright": None, "playwright.sync_api": None}):
             self.assertIsNone(REAL_RENDER("https://nova.example.org/careers"))
+
+
+
+class StricterChecksTests(SimpleTestCase):
+    NAV = """<nav><a href="/sales">Sales</a><a href="/ops">Operations</a><a href="/partners">Partners</a></nav>
+    <h2>Open roles</h2>
+    <p><a href="/careers/42-chief-of-staff">Chief of Staff</a></p><p>New York, NY</p>
+    <p>Founding Account Executive</p><p>Remote</p>
+    <p><a href="/careers/43-ops">Ops</a> Austin, TX</p>"""
+
+    def check(self, *jobs):
+        text, links = page_reader.text_and_links(self.NAV, "https://nova.example.org/careers")
+        return page_reader.check_jobs(ai_jobs(*jobs), "https://nova.example.org/careers", text, links, TODAY)
+
+    def test_titles_glued_from_two_menu_items_are_dropped(self):
+        self.assertEqual(self.check({"title": "Sales Operations"}), [])
+
+    def test_one_word_titles_need_their_own_job_link(self):
+        self.assertEqual(self.check({"title": "Partners", "link": "https://nova.example.org/partners"}), [])
+        self.assertEqual(self.check({"title": "Operations"}), [])
+        [ops] = self.check({"title": "Ops", "link": "https://nova.example.org/careers/43-ops", "location": "Austin, TX"})
+        self.assertEqual((ops.apply_url, ops.location), ("https://nova.example.org/careers/43-ops", "Austin, TX"))
+
+    def test_location_must_be_next_to_the_title(self):
+        jobs = self.check({"title": "Chief of Staff", "location": "Remote"},             # Remote belongs to the next job
+                          {"title": "Founding Account Executive", "location": "Remote"})
+        self.assertEqual([(j.title, j.location) for j in jobs],
+                         [("Chief of Staff", "Not listed"), ("Founding Account Executive", "Remote")])
+
+    def test_same_title_in_two_cities_and_long_titles_get_different_links(self):
+        self.assertNotEqual(page_reader.slug("Chief of Staff", "NYC"), page_reader.slug("Chief of Staff", "Austin"))
+        long_a, long_b = "A" * 90 + " one", "A" * 90 + " two"
+        self.assertNotEqual(page_reader.slug(long_a), page_reader.slug(long_b))
+
+
+class CareersPageHostTests(TestCase):
+    def setUp(self):
+        scout.reset_caches()
+        patcher = patch("jobs.scout.download", FakeWeb({}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_shared_careers_sites_need_the_startups_name(self):
+        ok = ["https://wellfound.com/company/nova/jobs", "https://nova.notion.site/Jobs-1", "https://nova-health.notion.site/x",
+              "https://apply.workable.com/novahealth/"]
+        bad = ["https://wellfound.com/company/someone-else/jobs", "https://www.gem.com/careers", "https://www.rippling.com/careers",
+               "https://other-startup.notion.site/Jobs-1", "https://jobs.gem.com/acme"]
+        for url in ok:
+            self.assertEqual(scout.careers_pages("https://nova.example.org", url, "Nova Health"), [url], url)
+        for url in bad:
+            self.assertEqual(scout.careers_pages("https://nova.example.org", url, "Nova Health"), [], url)
+
+    def test_page_owner_ignores_scheme_www_and_trailing_slash(self):
+        company = Company.objects.create(name="Nova", careers_url="https://www.nova.example.org/careers/")
+        self.assertEqual(scout.page_owner("http://nova.example.org/careers"), company)
+        self.assertIsNone(scout.page_owner("https://nova.example.org/jobs"))
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", SCOUT_READS_CAREERS_PAGES=True)
+class CareersPageRobustnessTests(PageReaderTestCase):
+    def setUp(self):
+        super().setUp()
+        self.company = Company.objects.create(name="Nova", careers_url="https://nova.example.org/careers")
+        Company.objects.create(name="Zeta", careers_url="https://jobs.ashbyhq.com/zeta")
+
+    def run_import(self, *args):
+        out = StringIO()
+        call_command("import_jobs", *args, stdout=out)
+        return out.getvalue()
+
+    def test_an_odd_page_never_stops_the_other_companies(self):
+        self.web({"https://api.ashbyhq.com/posting-api/job-board/zeta?includeCompensation=true": ashby_feed("Chief of Staff")})
+        with patch("jobs.page_reader.read_careers_page", side_effect=KeyError("odd feed")):
+            out = self.run_import()
+        self.assertIn("Nova: unexpected problem with its careers page (KeyError", out)
+        self.assertIn("Zeta (Ashby): 1 new", out)
+
+    def test_one_empty_read_keeps_the_jobs_two_in_a_row_close_them(self):
+        Job.objects.create(company=self.company, title="Chief of Staff", location="NYC", posted_date=TODAY,
+                           apply_url="https://nova.example.org/careers/chief-of-staff", source=Job.Source.WEBSITE)
+        self.web({"https://nova.example.org/careers": b"<h1>Careers</h1><p>Loading our open roles, one moment please...</p>",
+                  "https://api.ashbyhq.com/posting-api/job-board/zeta?includeCompensation=true": ashby_feed()})
+        self.ai(ai_jobs(), ai_jobs())
+        self.assertIn("found no jobs on its careers page this time", self.run_import())
+        self.assertTrue(Job.objects.get(company=self.company).is_open)
+        self.assertEqual(Company.objects.get(name="Nova").careers_page_fingerprint, "")  # read again next time
+        self.run_import()
+        self.assertFalse(Job.objects.get(company=self.company).is_open)
+        self.assertEqual(Company.objects.get(name="Nova").careers_page_empty_reads, 0)
+
+    def test_a_job_whose_link_changed_is_kept_not_recreated(self):
+        Job.objects.create(company=self.company, title="Chief of Staff", location="Not listed", posted_date=date(2026, 11, 1),
+                           apply_url="https://nova.example.org/careers/chief-of-staff", source=Job.Source.WEBSITE)
+        self.web({"https://nova.example.org/careers": CAREERS_HTML,
+                  "https://api.ashbyhq.com/posting-api/job-board/zeta?includeCompensation=true": ashby_feed()})
+        self.ai(ai_jobs({"title": "Chief of Staff"}))  # this time without its link
+        out = self.run_import()
+        self.assertIn("0 new", out)
+        job = Job.objects.get(company=self.company)
+        self.assertTrue(job.is_open)
+        self.assertEqual(job.posted_date, date(2026, 11, 1))
+        self.assertTrue(job.apply_url.startswith("https://nova.example.org/careers#chief-of-staff-"))
+
+    def test_page_linking_to_another_companys_board_is_read_by_the_ai(self):
+        page = CAREERS_HTML.replace(b"</body>", b'<a href="https://jobs.ashbyhq.com/zeta">Our friends at Zeta are hiring</a></body>')
+        self.web({"https://nova.example.org/careers": page,
+                  "https://api.ashbyhq.com/posting-api/job-board/zeta?includeCompensation=true": ashby_feed()})
+        page_ai, _ = self.ai(ai_jobs({"title": "Chief of Staff"}))
+        self.run_import()
+        self.assertEqual(Company.objects.get(name="Nova").careers_url, "https://nova.example.org/careers")  # not switched
+        self.assertEqual(list(Job.objects.filter(company=self.company).values_list("title", flat=True)), ["Chief of Staff"])
+        self.assertEqual(page_ai.call_count, 1)

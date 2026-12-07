@@ -79,7 +79,12 @@ class Command(BaseCommand):
             if board is None and company.careers_url:
                 reads_pages = page_reader.enabled() and not options["no_page_reading"] and deadline is None
                 if reads_pages:
-                    self.import_careers_page(company, dry_run, options["all_roles"], totals, problems)
+                    try:
+                        self.import_careers_page(company, dry_run, options["all_roles"], totals, problems)
+                    except Exception as error:  # an odd page or feed never stops the other companies
+                        problems.append(f"{company.name}: unexpected problem with its careers page "
+                                        f"({type(error).__name__}: {error}). Its jobs were left unchanged.")
+                        self.tried(company)
                     continue
                 if company.careers_page_fingerprint or company.jobs.filter(source=Job.Source.WEBSITE, is_open=True).exists():
                     why = ("the app is starting up" if deadline is not None else
@@ -150,19 +155,21 @@ class Command(BaseCommand):
 
     def import_careers_page(self, company, dry_run, all_roles, totals, problems):
         """A careers page that isn't a job board: the AI reads it (only if it changed); our code checks every job."""
+        from jobs.scout import board_owner
+
+        def usable(provider, board_name):  # never another listed company's board (its jobs would show twice)
+            owner = board_owner(provider, board_name)
+            return owner is None or owner.pk == company.pk
+
         try:
-            result = page_reader.read_careers_page(company.name, company.careers_url, company.careers_page_fingerprint)
+            result = page_reader.read_careers_page(company.name, company.careers_url, company.careers_page_fingerprint,
+                                                   usable_board=usable)
         except page_reader.PageReadError as error:
             problems.append(f"{company.name}: {error}. Its jobs were left unchanged.")
             return
         if result.get("boards"):
             # The page embeds a job board we can read: switch the company to it (exact data, no AI needed from now on).
-            from jobs.scout import board_owner
-
             for provider, board_name in result["boards"]:
-                owner = board_owner(provider, board_name)
-                if owner and owner.pk != company.pk:
-                    continue  # another company we list already uses that board: never show its jobs twice
                 try:
                     postings = fetch_jobs(provider, board_name)
                 except JobBoardError:
@@ -186,9 +193,21 @@ class Command(BaseCommand):
             self.stdout.write(f"{company.name} (careers page): unchanged since last time, {kept} jobs kept (no AI call).")
             return
 
+        had_jobs = company.jobs.filter(source=Job.Source.WEBSITE, is_open=True).exists()
+        if not result["postings"] and had_jobs and company.careers_page_empty_reads < 1:
+            # Maybe the page didn't load properly this time: leave its jobs, read it again next run.
+            if not dry_run:
+                Company.objects.filter(pk=company.pk).update(careers_page_empty_reads=company.careers_page_empty_reads + 1)
+            self.tried(company)
+            problems.append(f"{company.name}: the AI found no jobs on its careers page this time. Its jobs were left "
+                            "unchanged; they close only if the next read finds none either.")
+            return
+
         def work():
             counts = self.import_company(company, Job.Source.WEBSITE, result["postings"], all_roles)
-            Company.objects.filter(pk=company.pk).update(careers_page_fingerprint=result["fingerprint"])
+            # An empty page's fingerprint isn't kept, so it is read again next time (it may not have loaded properly).
+            Company.objects.filter(pk=company.pk).update(
+                careers_page_fingerprint=result["fingerprint"] if result["postings"] else "", careers_page_empty_reads=0)
             return counts
 
         counts = self.save(work, dry_run)
@@ -242,6 +261,12 @@ class Command(BaseCommand):
         now = timezone.now()
         counts = {"created": 0, "updated": 0, "unchanged": 0, "closed": 0, "skipped_roles": 0}
         existing = {job.apply_url: job for job in Job.objects.filter(company=company)}
+        # Careers pages: a job whose link changed (the AI gave its own link one day, none the next) is still the same
+        # job, so it's matched by its title too and keeps its "first seen" date and people's saved copies.
+        by_title = {}
+        if provider == Job.Source.WEBSITE:
+            for job in Job.objects.filter(company=company, source=Job.Source.WEBSITE, is_open=True):
+                by_title.setdefault(page_reader.normalize(job.title), job)
         seen = set()
 
         for posting in postings:
@@ -256,6 +281,12 @@ class Command(BaseCommand):
             seen.add(posting.apply_url)
 
             job = existing.get(posting.apply_url)
+            if job is None and provider == Job.Source.WEBSITE:
+                job = by_title.pop(page_reader.normalize(posting.title), None)
+                if job is not None:
+                    seen.discard(posting.apply_url)
+                    job.apply_url = posting.apply_url  # keep the job, with its new link
+                    seen.add(job.apply_url)
             fields = {
                 "title": posting.title,
                 "location": posting.location,

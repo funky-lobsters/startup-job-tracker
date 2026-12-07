@@ -263,8 +263,9 @@ python manage.py scout_companies --limit 150  # a bigger first run
 - **Startups without a job board:** if a startup has no Ashby / Greenhouse / Lever / YC board, the AI reads its own
   careers page (its website, a Notion page, ...). In the daily Action this happens in an invisible browser
   (Playwright), so pages that only show jobs after JavaScript runs work too. Our code checks every job the AI returns:
-  the title must really be on the page, the link must be one of the page's links (otherwise the job links to the careers
-  page), the location must be on the page. The AI only re-reads a page when it changed. These jobs say "Our AI read this
+  the title must really be on one line of the page (a one-word title also needs its own job link), the link must be one
+  of the page's links (otherwise the job links to the careers page), the location must be written next to the title. One
+  read that finds no jobs doesn't close a startup's jobs; two in a row do. The AI only re-reads a page when it changed. These jobs say "Our AI read this
   job from …'s own careers page" on their job page. Switch it off with `SCOUT_READS_CAREERS_PAGES=false` (or
   `--no-page-reading`); when it's off or the app is starting up, those jobs are left as they are, never closed.
 - **Polite:** it follows each site's `robots.txt`, waits 2 seconds between pages on ycombinator.com, and backs off when a
@@ -274,7 +275,8 @@ python manage.py scout_companies --limit 150  # a bigger first run
 - **"Check by hand" leads:** a startup with the same name as one we list but another website might be the same company
   on a second domain, so the scout doesn't add it (that would show its jobs twice). Look at it in **Scout leads**: if
   it's really a different startup, add it by hand under **Companies** (with its careers page); otherwise ignore it.
-- **Cost:** each AI look-up with web search is about a cent; a daily run is well under $1.
+- **Cost:** each AI look-up with web search is about a cent; reading a careers page is one AI call without web search
+  (a fraction of a cent), and only when the page changed. A daily run is well under $1.
 
 ### Runs every day by itself (one-time setup)
 

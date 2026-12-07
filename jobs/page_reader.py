@@ -12,10 +12,13 @@ Notion page, or a careers page built with a website builder. For those:
    for each open job). It is only called when the page has changed since last time (we keep a fingerprint), so a
    page that stays the same costs nothing.
 4. **Our code checks every job the AI returns before it is saved:**
-   - the job title must really appear in the page's text (so the AI can't invent a job);
+   - the job title must really appear within one line of the page's text (so the AI can't invent a job, or glue
+     two menu items together); a one-word title also needs its own job link (it could be a menu item);
    - the link must be one of the links really on the page; otherwise the job links to the careers page itself;
-   - the location is kept only if it appears on the page;
+   - the location is kept only if it's written next to the title on the page;
    - at most MAX_JOBS jobs, no duplicates.
+   A single read that finds no jobs on a page that had some doesn't close them: only two in a row do (a page that
+   failed to load properly once shouldn't wipe a startup's jobs).
    Jobs read this way are labelled on the job page ("Read from <company>'s careers page by our AI").
 
 Switch it off with SCOUT_READS_CAREERS_PAGES=false (or `--no-page-reading` on the commands); then only job boards
@@ -39,6 +42,7 @@ MAX_PAGE_TEXT = 24_000      # characters of page text sent to the AI (a long car
 MAX_LINKS = 300
 MAX_JOBS = 40
 BROWSER_TIMEOUT_MS = 25_000
+SETTLE_TIMEOUT_MS = 6_000
 PAGE_TIMEOUT_SECONDS = 20
 MAX_PAGE_BYTES = 5_000_000
 
@@ -135,14 +139,25 @@ def render_in_browser(url):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             try:
-                page = browser.new_page(user_agent=USER_AGENT)
-                page.route("**/*", guard)
-                page.goto(url, wait_until="networkidle", timeout=BROWSER_TIMEOUT_MS)
+                # The guard sits on the whole browser context, so pop-ups are covered too; no service workers.
+                context = browser.new_context(user_agent=USER_AGENT, service_workers="block")
+                context.route("**/*", guard)
+                page = context.new_page()
+                try:
+                    page.goto(url, wait_until="load", timeout=BROWSER_TIMEOUT_MS)
+                except PlaywrightError:
+                    pass  # slow page: use whatever it has shown so far
+                try:
+                    # Give the page's JavaScript a moment to fill in the job list. Pages with chat widgets or
+                    # analytics never go fully quiet, so this is a short, best-effort wait.
+                    page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
+                except PlaywrightError:
+                    pass
                 return page.content()
             finally:
                 browser.close()
-    except PrivateAddress:
-        raise PageReadError("the careers page points to a private address")
+    except PrivateAddress as error:
+        raise PageReadError(f"the careers page can't be read ({error})") from error
     except (PlaywrightError, OSError):
         return None
 
@@ -206,10 +221,13 @@ def clean_link(url):
     return url.rstrip("/") if parts.path not in ("", "/") else url
 
 
+CHECK_VERSION = 2  # bump when the prompt or the checks change, so unchanged pages are read again
+
+
 def fingerprint(text, links):
-    """Changes when the page's jobs could have changed (its text or links) or the AI model changes."""
-    payload = json.dumps({"model": settings.OPENROUTER_MODEL, "text": text[:MAX_PAGE_TEXT], "links": links},
-                         sort_keys=True)
+    """Changes when the page's jobs could have changed (its text or links), or the AI model or our checks change."""
+    payload = json.dumps({"model": settings.OPENROUTER_MODEL, "version": CHECK_VERSION, "text": text[:MAX_PAGE_TEXT],
+                          "links": links}, sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -240,24 +258,33 @@ def check_jobs(reply_text, careers_url, text, links, today):
     except (ValueError, KeyError, TypeError) as error:
         raise PageReadError("the AI's answer was not in the expected format") from error
 
-    page_words = normalize(text)
+    lines = [normalize(line) for line in text.split("\n")]
+    all_titles = {normalize(item.get("title") or "") for item in items if isinstance(item, dict)} - {"  ", " "}
     page_links = {url for url, _ in links}
-    postings, seen_titles, seen_links = [], set(), set()
+    careers = clean_link(careers_url)
+    postings, seen, seen_links = [], set(), set()
     for item in items:
         if not isinstance(item, dict):
             continue
         title = " ".join(str(item.get("title") or "").split())[:200]
         key = normalize(title)
-        if not key.strip() or key in seen_titles or key not in page_words:
-            continue  # empty, repeated, or not on the page: the AI made it up or changed it
-        seen_titles.add(key)
+        # The title must appear within one line of the page (not glued together from two nav items).
+        title_lines = [i for i, line in enumerate(lines) if key.strip() and key in line]
+        if not title_lines:
+            continue  # empty, or not on the page: the AI made it up or changed it
         link = clean_link(str(item.get("link") or ""))
-        if link not in page_links or link in seen_links or link == clean_link(careers_url):
-            link = f"{careers_url}#{slug(title)}"  # no job page of its own: the careers page, one anchor per job
-        seen_links.add(link)
+        has_own_link = link in page_links and link != careers
+        if len(key.split()) == 1 and not (has_own_link and JOB_LINK.search(urlsplit(link).path)):
+            continue  # one word ("Partners", "Operations") could be a menu item: only with its own job link
         location = " ".join(str(item.get("location") or "").split())[:200]
-        if location and normalize(location) not in page_words:
-            location = ""
+        if location and not near(lines, title_lines, normalize(location), all_titles - {key}):
+            location = ""  # only if it's written next to the title, not somewhere else on the page
+        if (key, normalize(location)) in seen:
+            continue
+        seen.add((key, normalize(location)))
+        if not has_own_link or link in seen_links:
+            link = f"{careers_url}#{slug(title, location)}"  # no job page of its own: the careers page, one anchor per job
+        seen_links.add(link)
         postings.append(Posting(
             title=title, location=location or "Not listed", apply_url=link, posted_date=today,
             employment_type=_employment(item.get("employment_type")), workplace_type=_workplace_from_text(location),
@@ -267,16 +294,32 @@ def check_jobs(reply_text, careers_url, text, links, today):
     return postings
 
 
-def read_careers_page(company_name, url, previous_fingerprint=""):
+JOB_LINK = re.compile(r"job|career|position|opening|role|apply|vacanc|posting|/\d{3,}|[0-9a-f]{8}-", re.I)
+
+
+def near(lines, title_lines, needle, other_titles=(), after=3):
+    """True if `needle` is on one of the title's lines or the few lines after it, stopping at the next job's title
+    (a job's details sit right under its title, not under the next job)."""
+    for i in title_lines:
+        for j in range(i, min(len(lines), i + after + 1)):
+            if j > i and any(title in lines[j] for title in other_titles):
+                break  # the next job starts here
+            if needle in lines[j]:
+                return True
+    return False
+
+
+def read_careers_page(company_name, url, previous_fingerprint="", usable_board=None):
     """Everything above, for one careers page. Returns a dict with one of:
     {"boards": [(provider, board), ...]}            the page links to a job board we can read: use that instead
     {"unchanged": True, "fingerprint": ...}         same page as last time: keep its jobs, no AI call
     {"postings": [...], "fingerprint": ...}         the checked jobs the AI found
-    Raises PageReadError."""
+    `usable_board(provider, board)`: boards for which it says False (e.g. another listed company's) are ignored, and
+    the page is read by the AI instead. Raises PageReadError."""
     from .scout import boards_in_html
 
     page = get_page(url)
-    boards = boards_in_html(page)
+    boards = [b for b in boards_in_html(page) if usable_board is None or usable_board(*b)]
     if boards:
         return {"boards": boards}
     text, links = text_and_links(page, url)
@@ -291,5 +334,8 @@ def normalize(text):
     return " " + " ".join(re.sub(r"[^\w]+", " ", str(text).casefold()).split()) + " "
 
 
-def slug(title):
-    return "-".join(normalize(title).split())[:80] or "job"
+def slug(title, location=""):
+    """'Chief of Staff' -> 'chief-of-staff-1a2b3c': readable, plus a short code so two long or same titles in different
+    cities never share a link."""
+    code = hashlib.sha256(f"{title}|{location}".encode()).hexdigest()[:6]
+    return ("-".join(normalize(title).split())[:80] or "job") + "-" + code

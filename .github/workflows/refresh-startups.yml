@@ -115,7 +115,9 @@ jobs:
           pip install -r requirements.txt
           # The invisible browser for careers pages that need JavaScript (versions with the page reader only).
           if [ -f requirements-scout.txt ]; then
-            pip install -r requirements-scout.txt && python -m playwright install --with-deps chromium
+            # Without the browser the scout still works (plain page downloads), so a failed install isn't fatal.
+            { pip install -r requirements-scout.txt && python -m playwright install --with-deps chromium; } \
+              || echo "::warning::The invisible browser couldn't be installed; careers pages use plain downloads today."
           fi
 
       - name: Find new startups and refresh jobs

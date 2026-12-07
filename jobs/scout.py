@@ -232,13 +232,14 @@ def check_lead(lead, use_ai=True, all_roles=False, read_pages=True):
     if not boards and read_pages and use_ai and page_reader.enabled():
         if not profile:
             profile, ai_note = ai_profile(lead)
-        for page_url in careers_pages(lead.website, profile.get("careers_url")):
-            owner = Company.objects.filter(careers_url=page_url).first()
+        for page_url in careers_pages(lead.website, profile.get("careers_url"), lead.name):
+            owner = page_owner(page_url)
             if owner:
                 tried.append(f"careers page {page_url} already belongs to {owner.name}, which we list")
                 continue
             try:
-                result = page_reader.read_careers_page(lead.name, page_url)
+                result = page_reader.read_careers_page(lead.name, page_url,
+                                                       usable_board=lambda p, b: board_owner(p, b) is None)
             except page_reader.PageReadError as error:
                 tried.append(f"careers page {page_url} couldn't be read ({error})")
                 continue
@@ -251,6 +252,8 @@ def check_lead(lead, use_ai=True, all_roles=False, read_pages=True):
                         continue
                     try:
                         postings = fetch_jobs(provider, board)
+                    except RateLimited:
+                        raise  # not the startup's fault: run() leaves it for the next run
                     except JobBoardError:
                         continue
                     if any(not p.technical and classify_role(p.title, p.department) for p in postings) or all_roles:
@@ -326,22 +329,50 @@ def add(lead, profile, ai_note, careers_url, provider, postings, all_roles, page
         return finish(lead, Check(True, reason, company=company, counts=counts), status=ScoutLead.Status.ADDED)
 
 
-def careers_pages(website, ai_suggestion=""):
-    """Pages to read for a startup without a job board: its careers links, then the AI's suggestion (same site or a
-    page host startups use), at most 2."""
+def careers_pages(website, ai_suggestion="", name=""):
+    """Pages to read for a startup without a job board: its careers links, then the AI's suggestion, at most 2.
+
+    The AI's suggestion must be on the startup's own site, or on a site startups use for careers pages with the
+    startup's name in the address (wellfound.com/company/nova/jobs, nova.notion.site/...): never a page of some other
+    company on a shared site, or the careers page of the careers-site company itself."""
     pages = careers_links(website)
     suggestion = scout_ai.clean_website(ai_suggestion, keep_path=True) if ai_suggestion else ""
     if suggestion and suggestion not in pages and not parse_careers_url(suggestion):
         host = scout_ai.domain_of(suggestion)
-        if same_site(host, scout_ai.domain_of(website)) or any(same_site(host, h) for h in CAREERS_PAGE_HOSTS):
+        if same_site(host, scout_ai.domain_of(website)):
+            pages.append(suggestion)
+        elif any(same_site(host, h) for h in CAREERS_PAGE_HOSTS) and names_startup(suggestion, website, name):
             pages.append(suggestion)
     return pages[:2]
 
 
-# Sites startups often use for a careers page that isn't a job board we read directly.
-CAREERS_PAGE_HOSTS = ("notion.site", "notion.so", "wellfound.com", "workable.com", "breezy.hr", "recruitee.com",
-                      "teamtailor.com", "rippling-ats.com", "rippling.com", "bamboohr.com", "pinpointhq.com",
-                      "dover.com", "gem.com", "homerun.co", "welcometothejungle.com", "polymer.co", "jobs.gusto.com")
+def names_startup(url, website, name):
+    """True if the address (host or path) contains the startup's name or its domain's first part."""
+    keys = {scout_ai.domain_of(website).split(".")[0], re.sub(r"[^a-z0-9]", "", name.lower()),
+            "-".join(re.findall(r"[a-z0-9]+", name.lower()))}
+    address = url.lower().split("?")[0]
+    words = set(re.findall(r"[a-z0-9-]+", address)) | {w.replace("-", "") for w in re.findall(r"[a-z0-9-]+", address)}
+    return any(len(key) >= 3 and key in words for key in keys)
+
+
+def page_owner(url):
+    """The company we list whose careers page this is (ignoring http/https, www and a trailing slash)."""
+    def key(address):
+        parts = urlsplit(address.strip())
+        return ((parts.hostname or "").removeprefix("www.") + parts.path.rstrip("/")).lower()
+    wanted = key(url)
+    for company in Company.objects.exclude(careers_url=""):
+        if key(company.careers_url) == wanted:
+            return company
+    return None
+
+
+# Sites startups often use for a careers page that isn't a job board we read directly (with the startup's name in
+# the address). Not the careers-tool companies' own websites (gem.com/careers is Gem's own jobs).
+CAREERS_PAGE_HOSTS = ("notion.site", "notion.so", "wellfound.com", "apply.workable.com", "breezy.hr",
+                      "recruitee.com", "teamtailor.com", "rippling-ats.com", "bamboohr.com", "pinpointhq.com",
+                      "app.dover.com", "jobs.gem.com", "homerun.co", "welcometothejungle.com", "polymer.co",
+                      "jobs.gusto.com")
 
 
 def add_company(lead, careers_url, profile, page_fingerprint=""):

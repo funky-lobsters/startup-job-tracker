@@ -55,6 +55,9 @@ class Company(models.Model):
     # For careers pages the AI reads (jobs/page_reader.py): a fingerprint of the page last time, so the AI only reads
     # it again when it changed.
     careers_page_fingerprint = models.CharField(max_length=64, blank=True)
+    # How many reads in a row found no jobs on a careers page that had some. One empty read (a page that didn't load
+    # properly) leaves the jobs alone; the second in a row closes them.
+    careers_page_empty_reads = models.PositiveSmallIntegerField(default=0)
     # Web address of a square logo image (issue #72). Leave empty to use the website's icon from Google.
     # We store the address, not the file: the course doesn't allow uploads on the server's disk.
     logo_url = models.URLField(
