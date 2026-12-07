@@ -41,7 +41,11 @@
         <span class="tag tag-outline">&ldquo;Chief of staff at a seed-stage AI startup, remote is fine&rdquo;</span>
         <span class="tag tag-outline">&ldquo;Investment associate at a VC fund in New York or Boston&rdquo;</span>
       </div>
-      <button type="submit" class="button-inline">{% icon "search" 18 %} Personalise my board</button>
+      <div class="ask-actions">
+        <button type="submit" class="button-inline">{% icon "search" 18 %} Personalise my board</button>
+        {# First time here (e.g. straight after sign-up, #131): they can look around first and come back later. #}
+        {% if not profile.about %}<a class="text-link ask-skip" href="{% url 'jobs:list' %}">Skip for now</a>{% endif %}
+      </div>
       {% if not ai_ready %}<p class="ask-note">The AI isn&rsquo;t set up here, so you&rsquo;ll pick your preferences by hand after saving.</p>{% endif %}
     </form>
   {% else %}
