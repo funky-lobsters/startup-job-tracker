@@ -19,8 +19,8 @@ _To fill in._
 
 ## A/B test: Kyle's daily traffic
 
-Kyle's bot has visited our production A/B page ([`/26fd193`](https://funky-lobsters.onrender.com/26fd193)) every day
-since we cleaned our own test visits out of it on Dec 2. Live numbers are on
+Kyle's bot visits our production A/B page ([`/26fd193`](https://funky-lobsters.onrender.com/26fd193)) daily. We cleaned
+our own test visits out of it on Dec 2; everything recorded since then comes from his traffic. Live numbers are on
 [`/26fd193/stats`](https://funky-lobsters.onrender.com/26fd193/stats): totals, a breakdown by traffic source
 (`sources`) and, new this sprint, a breakdown by day (`days`, the day of each visitor's first visit in New Haven time).
 
@@ -38,14 +38,13 @@ Our source tracking itself works: on staging, visits from `law.yale.edu` and `so
 
 **By day:** _to fill in from the `days` key once it is live on production._
 
-**We no longer delete A/B data before the final run.** Our Sprint 3 plan was to delete test visits from production
-before the run. Because Kyle's bot visits every day and we report that data, we keep all of it and stay off the
-production A/B page ourselves.
+**Our own test visits:** we haven't opened the production A/B page since the Dec 2 cleanup, so there are none of our
+own test visits to delete; we keep all of Kyle's bot data.
 
 ## Working with agents
 
 _To fill in._
 
-## Backlog changes
+## Backlog changes for next sprint
 
 _To fill in._
