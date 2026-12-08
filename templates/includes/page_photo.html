@@ -1,0 +1,18 @@
+{% load static %}
+{% comment %}
+  The photo band at the top of a page (issue #92), like the New York skyline on Jobs. A white sheet (.sheet) follows it
+  and rises 28px over its bottom edge. Its credit line goes at the bottom of the sheet (includes/photo_credit.html).
+
+  Use: {% include "includes/page_photo.html" with photo=page_photo %}
+    photo: a photo from core/photos.py. base.html passes the one chosen for the page (page_photo) automatically.
+    alt (optional): describe the photo differently on this page.
+
+  Phones (up to 640px wide) get the 1200px-wide copy; everything else the full photo. Only one of the two is downloaded.
+  Not lazy-loaded on purpose: it is the first thing on the screen. decoding="async" lets the text show without waiting.
+{% endcomment %}
+<div class="page-photo" style="background-color: {{ photo.color }}">
+  <picture>
+    <source media="(max-width: 640px)" srcset="{% static photo.file_small %}">
+    <img src="{% static photo.file %}" alt="{{ alt|default:photo.alt }}" style="object-position: {{ photo.position }}" decoding="async">
+  </picture>
+</div>

@@ -62,11 +62,16 @@
 
     <main id="content" class="app-main">
       {% block main %}
-        <div class="page">
-          {% for message in messages %}
-            <article role="status" class="message">{{ message }}</article>
-          {% endfor %}
-          {% block content %}{% endblock %}
+        {# Photo header (#92): pages listed in core/photos.py open with a photo; the white sheet rises over it. #}
+        {% if page_photo %}{% include "includes/page_photo.html" with photo=page_photo %}{% endif %}
+        <div{% if page_photo %} class="sheet photo-sheet"{% endif %}>
+          <div class="page">
+            {% for message in messages %}
+              <article role="status" class="message">{{ message }}</article>
+            {% endfor %}
+            {% block content %}{% endblock %}
+            {% if page_photo %}{% include "includes/photo_credit.html" with photo=page_photo %}{% endif %}
+          </div>
         </div>
       {% endblock %}
     </main>

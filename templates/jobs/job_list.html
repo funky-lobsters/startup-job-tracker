@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static prospect %}
+{% load prospect %}
 
 {% block title %}Jobs · Prospect{% endblock %}
 
@@ -8,14 +8,9 @@
   rising over it, the filter panel, then one job per row. The sidebar (laptop) / tab bar (phone) come from base.html.
 {% endcomment %}
 
-{% block head %}
-  <style>
-    .list-photo { --photo: url("{% static 'img/jobs-new-york.webp' %}"); --photo-small: url("{% static 'img/jobs-new-york-1200.webp' %}"); }
-  </style>
-{% endblock %}
-
 {% block main %}
-  <div class="list-photo" role="img" aria-label="New York City skyline at golden hour"></div>
+  {# The photo is chosen in core/photos.py (New York); same photo header as every other page (#92). #}
+  {% include "includes/page_photo.html" with photo=page_photo %}
   <div class="sheet list-sheet">
     {% for message in messages %}
       <article role="status" class="message">{{ message }}</article>
@@ -175,6 +170,6 @@
       </div>
     {% endif %}
 
-    <p class="photo-credit">Photo: New York City skyline from Hoboken by <a href="https://unsplash.com/@mikechv" target="_blank" rel="noopener noreferrer">Mike Chavarri</a> on <a href="https://unsplash.com/photos/new-york-city-skyline-from-hoboken-kZokA2VTKn4" target="_blank" rel="noopener noreferrer">Unsplash</a></p>
+    {% include "includes/photo_credit.html" with photo=page_photo %}
   </div>
 {% endblock %}
