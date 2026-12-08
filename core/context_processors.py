@@ -1,5 +1,7 @@
 """Values every page's layout (templates/base.html) needs."""
 
+from core.photos import photo_for
+
 # Which menu item (sidebar on laptops, tab bar on phones) to highlight, by the page's URL name (issue #70).
 NAV_SECTIONS = {
     "home": "home",
@@ -30,3 +32,9 @@ def nav(request):
         "nav_items": NAV_ITEMS,
         "nav_section": NAV_SECTIONS.get(match.view_name if match else "", ""),
     }
+
+
+def page_photo(request):
+    """The photo at the top of the page (issue #92), chosen by the page's URL name in core/photos.py."""
+    match = getattr(request, "resolver_match", None)
+    return {"page_photo": photo_for(match.view_name) if match else None}

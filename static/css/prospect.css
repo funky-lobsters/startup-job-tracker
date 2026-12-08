@@ -670,8 +670,13 @@ article > header.tinted { border-bottom-color: transparent; }
 }
 
 /* ---- 11. Job list (issue #75) ----------------------------------------------------------------------- */
-/* New York photo band across the main column only (the sidebar is not pushed down), white sheet over it. */
-.list-photo { height: 240px; background: #7F95B0 var(--photo) center 55% / cover no-repeat; }
+/* Photo band across the main column only (the sidebar is not pushed down), white sheet over it. Jobs started it (#75);
+   since #92 every page has one (templates/includes/page_photo.html, photos chosen in core/photos.py). The background
+   colour (set per photo) shows while the photo loads; the photo is cropped to fill the band like background-size: cover. */
+.page-photo { height: 240px; overflow: hidden; background: #7F95B0; }
+.page-photo img { display: block; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: center 55%; }
+/* Other pages: the usual page, inside a white sheet rising over the photo (same 28px corners and overlap as Jobs). */
+.photo-sheet > .page { padding-top: 32px; }
 .list-sheet { display: flex; flex-direction: column; gap: 16px; padding: 32px 36px 28px; }
 .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 .list-head h1 { margin: 0; font-size: 48px; line-height: 1; letter-spacing: -0.045em; }
@@ -758,9 +763,11 @@ article > header.tinted { border-bottom-color: transparent; }
 }
 @media (max-width: 1023px) {
   .list-sheet { padding: 28px 20px calc(var(--p-tabbar-height) + 32px); }
+  .photo-sheet > .page { padding-top: 28px; }
 }
 @media (max-width: 640px) {
-  .list-photo { height: 160px; background-image: var(--photo-small); }
+  .page-photo { height: 160px; }  /* shorter on phones; the 1200px copy is picked in page_photo.html */
+  .photo-sheet > .page { padding-top: 24px; }
   .list-sheet { padding: 24px 12px calc(var(--p-tabbar-height) + 28px); gap: 12px; }
   .list-head h1 { font-size: 32px; }
   .filter-groups { gap: 8px 10px; }

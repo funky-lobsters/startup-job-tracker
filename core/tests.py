@@ -500,3 +500,114 @@ class ErrorPageTests(TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertContains(response, "Something went wrong", status_code=500)
         self.assertNotContains(response, "Broken on purpose", status_code=500)  # never show error details
+
+
+class PagePhotoTests(TestCase):
+    """Every page opens with a photo header like Jobs (issue #92); Home and the A/B test page keep their own layouts."""
+
+    NEW_YORK = ("/static/img/jobs-new-york.webp", "/static/img/jobs-new-york-1200.webp",
+                'alt="New York City skyline at golden hour"', 'href="https://unsplash.com/@mikechv"')
+    GOLDEN_GATE = ("/static/img/home-golden-gate.webp", "/static/img/home-golden-gate-1200.webp",
+                   'alt="Golden Gate Bridge and the San Francisco Bay"', 'href="https://unsplash.com/@mvdheuvel"')
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(email="photo@example.com", password="s3cure-pass-123")
+        self.company = Company.objects.create(name="Lanternfish Labs", stage=Company.Stage.SEED)
+        self.job = Job.objects.create(company=self.company, title="Chief of Staff", location="New York, NY",
+                                      role_type=Job.RoleType.STRATEGY, posted_date=date(2026, 11, 10),
+                                      apply_url="https://lanternfish-labs.example.com/careers/cos")
+
+    def assert_photo_header(self, url, photo, logged_in=False):
+        if logged_in:
+            self.client.force_login(self.user)
+        response = self.client.get(url)
+        self.client.logout()
+        self.assertEqual(response.status_code, 200, url)
+        html = response.content.decode()
+        self.assertEqual(html.count('class="page-photo"'), 1, url)
+        self.assertIn('<source media="(max-width: 640px)"', html)  # phones get the 1200px copy
+        self.assertIn('decoding="async"', html)
+        for snippet in photo:  # both files, the alt text and the photographer's credit link
+            self.assertIn(snippet, html, url)
+        self.assertIn('class="photo-credit"', html)
+        self.assertIn("on <a href=\"https://unsplash.com/photos/", html)
+        self.assertNotIn("images.unsplash.com", html)  # self-hosted, never hot-linked
+        # The photo comes first, then the white sheet with the page and, at its end, the credit.
+        self.assertLess(html.index('class="page-photo"'), html.index('class="sheet'))
+        self.assertLess(html.index('<main id="content"'), html.index('class="page-photo"'))
+        return html
+
+    def test_logged_in_pages(self):
+        for url in [reverse("recommendations:list"), reverse("tracker:list"), reverse("profiles:edit")]:
+            with self.subTest(url=url):
+                html = self.assert_photo_header(url, self.GOLDEN_GATE, logged_in=True)
+                self.assertIn('class="sheet photo-sheet"', html)
+
+    def test_public_pages_logged_out(self):
+        pages = [
+            (reverse("recommendations:list"), self.GOLDEN_GATE),  # the logged-out explainer
+            (reverse("tracker:list"), self.GOLDEN_GATE),
+            (reverse("jobs:company_list"), self.NEW_YORK),
+            (reverse("jobs:company_detail", args=[self.company.pk]), self.NEW_YORK),
+            (reverse("jobs:detail", args=[self.job.pk]), self.NEW_YORK),
+            (reverse("login"), self.GOLDEN_GATE),
+            (reverse("signup"), self.GOLDEN_GATE),
+            (reverse("password_reset"), self.GOLDEN_GATE),
+            (reverse("password_reset_done"), self.GOLDEN_GATE),
+            (reverse("password_reset_confirm", args=["bad", "link"]), self.GOLDEN_GATE),
+            (reverse("password_reset_complete"), self.GOLDEN_GATE),
+        ]
+        for url, photo in pages:
+            with self.subTest(url=url):
+                html = self.assert_photo_header(url, photo)
+                self.assertIn('class="sheet photo-sheet"', html)
+
+    def test_job_and_company_header_sit_in_the_white_sheet(self):
+        for url in [reverse("jobs:detail", args=[self.job.pk]), reverse("jobs:company_detail", args=[self.company.pk])]:
+            with self.subTest(url=url):
+                html = self.assert_photo_header(url, self.NEW_YORK)
+                self.assertLess(html.index('class="sheet photo-sheet"'), html.index('class="profile-head'))
+
+    def test_jobs_page_keeps_its_new_york_photo(self):
+        html = self.assert_photo_header(reverse("jobs:list"), self.NEW_YORK)
+        self.assertIn('class="sheet list-sheet"', html)
+        self.assertIn("Mike Chavarri", html)
+
+    def test_profile_logged_out_still_goes_to_log_in(self):
+        response = self.client.get(reverse("profiles:edit"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_ab_test_page_has_no_photo(self):
+        html = self.client.get(reverse("ab_page")).content.decode()
+        self.assertNotIn("page-photo", html)
+        self.assertNotIn("photo-credit", html)
+        self.assertNotIn("/static/img/", html)
+
+    def test_home_keeps_its_own_hero(self):
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertNotIn('class="page-photo"', html)
+        self.assertIn('class="home-photo"', html)
+
+    @override_settings(DEBUG=False)
+    def test_404_has_no_photo_even_for_a_missing_job(self):
+        response = self.client.get(reverse("jobs:detail", args=[999999]))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "page-photo", status_code=404)
+
+    def test_every_photo_is_complete_and_self_hosted(self):
+        from django.conf import settings
+
+        from core.photos import PAGE_PHOTOS, PHOTOS
+
+        for key, photo in PHOTOS.items():
+            with self.subTest(photo=key):
+                for name in ("file", "file_small"):
+                    self.assertTrue(photo[name].endswith(".webp"))
+                    self.assertTrue((settings.BASE_DIR / "static" / photo[name]).is_file(), photo[name])
+                self.assertTrue(photo["alt"] and photo["title"] and photo["credit_name"])
+                self.assertTrue(photo["credit_url"].startswith("https://unsplash.com/@"))
+                self.assertTrue(photo["photo_url"].startswith("https://unsplash.com/photos/"))
+        self.assertTrue(set(PAGE_PHOTOS.values()) <= set(PHOTOS))
+        self.assertNotIn("home", PAGE_PHOTOS)  # home has its own hero
+        self.assertNotIn("ab_page", PAGE_PHOTOS)  # the A/B test page is never changed

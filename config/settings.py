@@ -114,6 +114,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.nav",  # which menu item to highlight (#70)
+                "core.context_processors.page_photo",  # the photo at the top of the page (#92)
             ],
         },
     },
