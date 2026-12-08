@@ -415,6 +415,26 @@ class CompanyLogoTests(TestCase):
         self.assertIn('<span class="logo-initial">M</span>', html)
         self.assertNotIn("favicons?domain=", html)
 
+    def test_letter_tile_uses_the_house_colour(self):
+        # #96: with no usable logo the tile shows the initial on the house colour, not a plain white tile.
+        tinted = Company(name="Ramp", brand_tint="#F1F7C9")
+        self.assertEqual(tinted.initial_tint, "#F1F7C9")
+        make_job("Analyst", company="Ramp")
+        Company.objects.filter(name="Ramp").update(brand_tint="#F1F7C9")
+        html = self.client.get(reverse("jobs:list")).content.decode()
+        self.assertIn('class="logo-tile logo-44" style="--initial-tint: #F1F7C9"', html)
+
+    def test_company_without_house_colour_gets_its_own_light_colour_from_its_name(self):
+        from .tints import INK, MIN_CONTRAST, contrast_ratio
+
+        watershed, linear = Company(name="Watershed"), Company(name="Linear")
+        self.assertRegex(watershed.initial_tint, r"^#[0-9A-F]{6}$")
+        self.assertEqual(watershed.initial_tint, Company(name="Watershed").initial_tint)  # same every time
+        self.assertNotEqual(watershed.initial_tint, linear.initial_tint)
+        for company in [watershed, linear, Company(name="Acme"), Company(name="Zed")]:
+            self.assertGreaterEqual(contrast_ratio(company.initial_tint, INK), MIN_CONTRAST)  # black letter stays readable
+        self.assertEqual(watershed.tint, "#F4F6F9")  # the logo area around it keeps the neutral grey
+
     def test_logos_show_on_home_job_list_job_page_and_company_pages(self):
         job = make_job("Product Manager", company="Ramp")
         Company.objects.filter(name="Ramp").update(website="https://ramp.com")

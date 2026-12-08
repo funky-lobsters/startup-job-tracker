@@ -76,7 +76,7 @@
               <div class="ticker-group"{% if forloop.last %} aria-hidden="true"{% endif %}>
                 {% for company in hiring %}
                   <a class="ticker-item" href="{% url 'jobs:company_detail' company.pk %}"{% if forloop.parentloop.last %} tabindex="-1"{% endif %}>
-                    <span class="ticker-tile tinted" style="--tint: {{ company.tint }}">
+                    <span class="ticker-tile tinted" style="--tint: {{ company.tint }}; --initial-tint: {{ company.initial_tint }}">
                       <span class="logo-initial">{{ company.initial }}</span>
                       {% if company.logo_src %}<img src="{{ company.logo_src }}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="if (this.naturalWidth < 32) this.remove()" onerror="this.remove()">{% endif %}
                     </span>
@@ -100,7 +100,7 @@
         <div class="job-cards">
           {% for job in newest_jobs %}
             <article class="job-card job" id="job-{{ job.pk }}">
-              <div class="job-card-top tinted" style="--tint: {{ job.company.tint }}">
+              <div class="job-card-top tinted" style="--tint: {{ job.company.tint }}; --initial-tint: {{ job.company.initial_tint }}">
                 {% include "includes/logo.html" with company=job.company size=44 %}
                 <div class="job-card-company">
                   <strong>{{ job.company.name }}</strong>

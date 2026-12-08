@@ -1,8 +1,12 @@
+import colorsys
 import re
+import zlib
 from urllib.parse import urlparse
 
 from django.core.validators import RegexValidator
 from django.db import models
+
+from .tints import TINT_LIGHTNESS, rgb_to_hex
 
 # Google's icon service: a 128px square icon for most company websites (issue #72). The visitor's browser loads it.
 # Nothing is stored on disk; the server only downloads it briefly to pick the house colour (issue #73).
@@ -108,6 +112,15 @@ class Company(models.Model):
     def initial(self):
         """First letter of the name, shown in the tile when there is no logo."""
         return self.name[:1].upper()
+
+    @property
+    def initial_tint(self):
+        """Colour of the letter tile shown when there's no usable logo (#96): the house colour, or, if the company has
+        none (no logo to pick it from), a light colour made from its name, so each one gets its own and keeps it."""
+        if self.brand_tint:
+            return self.brand_tint
+        hue = zlib.crc32(self.name.encode()) % 360 / 360
+        return rgb_to_hex(c * 255 for c in colorsys.hls_to_rgb(hue, TINT_LIGHTNESS, 0.7))
 
 
 class JobQuerySet(models.QuerySet):

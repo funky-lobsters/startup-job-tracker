@@ -57,6 +57,25 @@ class ThemeAndNavigationTests(TestCase):
         for token in ["#0B0D10", "#00356B", "#F4F6F9", "Inter Tight"]:
             self.assertIn(token, css)
 
+    def test_site_icon_is_linked_and_served(self):
+        # #96: a Prospect "P" in browser tabs and bookmarks, on every page built on base.html (Home included).
+        from django.contrib.staticfiles import finders
+
+        for url in [reverse("home"), reverse("jobs:list"), reverse("login")]:
+            html = self.client.get(url).content.decode()
+            self.assertIn('<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">', html, url)
+            self.assertIn('<link rel="icon" href="/static/img/favicon-32.png" type="image/png" sizes="32x32">', html, url)
+        with open(finders.find("img/favicon.svg")) as f:
+            self.assertIn("<svg", f.read())
+        with open(finders.find("img/favicon-32.png"), "rb") as f:
+            self.assertEqual(f.read(24)[16:24], (32).to_bytes(4, "big") * 2)  # PNG header: 32 x 32 pixels
+        response = self.client.get("/static/img/favicon.svg")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/svg+xml")
+        b"".join(response.streaming_content)  # read it to the end so the file is closed
+        # Old-style /favicon.ico requests (bots, some browsers) go to the PNG instead of a 404.
+        self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/favicon-32.png", fetch_redirect_response=False)
+
     def test_menu_has_five_items_in_sidebar_and_tab_bar(self):
         self.client.force_login(self.user)
         html = self.client.get(reverse("jobs:list")).content.decode()
@@ -259,6 +278,35 @@ class HomeNewestJobsTests(TestCase):
             self.assertIn(f'href="{reverse("jobs:list")}?role={value}"', html)
         self.assertNotIn("?role=other", html)
 
+    def test_role_chips_are_separate_pills_that_open_jobs_filtered_by_role(self):
+        # #96: Pico draws any role="group" as one stretched bar with square inner corners; our CSS undoes that.
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("css/prospect.css")) as f:
+            css = f.read()
+        self.assertIn('.role-chips[role="group"] > .chip { flex: none; margin: 0; border-radius: 999px; }', css)
+        html = self.client.get(reverse("home")).content.decode()
+        links = re.findall(r'<a class="chip" href="([^"]+)">([^<]+)</a>', html)
+        expected = [str(label) for value, label in Job.RoleType.choices if value != Job.RoleType.OTHER]
+        self.assertEqual([label for _, label in links], expected)
+        for href, label in links:
+            value = href.split("role=")[1]
+            jobs_page = self.client.get(href).content.decode()  # the Jobs list, with that role's chip switched on
+            self.assertIn(f'name="role" value="{value}" checked>{label}', jobs_page, href)
+
+    def test_latest_job_cards_paint_a_missing_logo_in_the_house_colour_on_phones(self):
+        # #96 review: on phones the card's top shrinks to a 44px square (its tile is see-through), so the square itself
+        # takes the letter colour when there's no logo, as the tiles do everywhere else.
+        from django.contrib.staticfiles import finders
+
+        self.make_jobs(1)
+        html = self.client.get(reverse("home")).content.decode()
+        colour = self.company.initial_tint  # no house colour: a light colour from the name
+        self.assertIn(f'class="job-card-top tinted" style="--tint: #F4F6F9; --initial-tint: {colour}"', html)
+        with open(finders.find("css/prospect.css")) as f:
+            css = f.read()
+        self.assertIn(".job-card-top.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }", css)
+
     def test_hiring_now_ticker_lists_companies_with_open_job_counts(self):
         busy = Company.objects.create(name="Busy Co", brand_tint="#E6EFFC")
         self.make_jobs(3, company=busy)
@@ -271,7 +319,7 @@ class HomeNewestJobsTests(TestCase):
         self.assertNotIn("No Jobs Co", html)
         self.assertLess(html.index("Busy Co"), html.index("Lanternfish Labs"))  # most open jobs first
         self.assertIn(f'href="{reverse("jobs:company_detail", args=[busy.pk])}"', html)
-        self.assertIn('style="--tint: #E6EFFC"', html)
+        self.assertIn('style="--tint: #E6EFFC; --initial-tint: #E6EFFC"', html)
         self.assertIn('aria-hidden="true"', html)  # the repeated copy for the loop is hidden from screen readers
 
     def test_golden_gate_photo_is_self_hosted_and_credited(self):
