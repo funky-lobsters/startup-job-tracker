@@ -540,22 +540,22 @@ class PagePhotoTests(TestCase):
     def test_logged_in_pages(self):
         for url in [reverse("recommendations:list"), reverse("tracker:list"), reverse("profiles:edit")]:
             with self.subTest(url=url):
-                html = self.assert_photo_header(url, self.GOLDEN_GATE, logged_in=True)
+                html = self.assert_photo_header(url, self.NEW_YORK, logged_in=True)
                 self.assertIn('class="sheet photo-sheet"', html)
 
     def test_public_pages_logged_out(self):
         pages = [
-            (reverse("recommendations:list"), self.GOLDEN_GATE),  # the logged-out explainer
-            (reverse("tracker:list"), self.GOLDEN_GATE),
+            (reverse("recommendations:list"), self.NEW_YORK),  # the logged-out explainer
+            (reverse("tracker:list"), self.NEW_YORK),
             (reverse("jobs:company_list"), self.NEW_YORK),
             (reverse("jobs:company_detail", args=[self.company.pk]), self.NEW_YORK),
             (reverse("jobs:detail", args=[self.job.pk]), self.NEW_YORK),
-            (reverse("login"), self.GOLDEN_GATE),
-            (reverse("signup"), self.GOLDEN_GATE),
-            (reverse("password_reset"), self.GOLDEN_GATE),
-            (reverse("password_reset_done"), self.GOLDEN_GATE),
-            (reverse("password_reset_confirm", args=["bad", "link"]), self.GOLDEN_GATE),
-            (reverse("password_reset_complete"), self.GOLDEN_GATE),
+            (reverse("login"), self.NEW_YORK),
+            (reverse("signup"), self.NEW_YORK),
+            (reverse("password_reset"), self.NEW_YORK),
+            (reverse("password_reset_done"), self.NEW_YORK),
+            (reverse("password_reset_confirm", args=["bad", "link"]), self.NEW_YORK),
+            (reverse("password_reset_complete"), self.NEW_YORK),
         ]
         for url, photo in pages:
             with self.subTest(url=url):
@@ -610,4 +610,5 @@ class PagePhotoTests(TestCase):
                 self.assertTrue(photo["photo_url"].startswith("https://unsplash.com/photos/"))
         self.assertTrue(set(PAGE_PHOTOS.values()) <= set(PHOTOS))
         self.assertNotIn("home", PAGE_PHOTOS)  # home has its own hero
+        self.assertNotIn("golden-gate", set(PAGE_PHOTOS.values()))  # the Golden Gate is Home's alone
         self.assertNotIn("ab_page", PAGE_PHOTOS)  # the A/B test page is never changed

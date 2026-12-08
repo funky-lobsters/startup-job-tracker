@@ -77,7 +77,7 @@ Sentence case everywhere. Plain words: "Save job", "Apply on company site", "Sea
 ## Photo rules
 - Photos are **full-bleed background layers**. They run to the edges of their area, and the photo itself never has visible rounded corners. A white sheet with `border-radius: 28px 28px 0 0` overlaps the bottom of the photo by **28px** (`margin-top: -28px; position: relative`).
 - **No text directly on a photo.** Anything over a photo (the top nav on home) sits on a white surface.
-- **Home:** Golden Gate Bridge and the Bay. This is the signature photo; only the home page shows it as a big hero (other pages reuse it in the smaller photo band, see "The rule" below). Source used: `https://images.unsplash.com/photo-1501594907352-04cda38ebc29` (Unsplash, credit the photographer). Desktop: photo area 640px tall, `background-size: cover; background-position: center 50%`. Phone: photo about 360px tall at the top.
+- **Home:** Golden Gate Bridge and the Bay. This is the signature photo and appears **only on the home page** (as its big hero), so Home stays unique. Source used: `https://images.unsplash.com/photo-1501594907352-04cda38ebc29` (Unsplash, credit the photographer). Desktop: photo area 640px tall, `background-size: cover; background-position: center 50%`. Phone: photo about 360px tall at the top.
 - **Job list:** New York skyline, `https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9`. Photo area 240px tall, cover, `center 55%`, spanning the main column only (not the sidebar).
 - Set a fallback `background-color` behind each photo (home `#B9A58A`, job list `#7F95B0`).
 - Self-host the photos at about 2400px wide (WebP) rather than hot-linking Unsplash.
@@ -92,7 +92,7 @@ Every page keeps its own layout but opens with a photo band, exactly like the Jo
 - `core/photos.py`: `PHOTOS` lists the photos we have (files, alt text, credit, framing); `PAGE_PHOTOS` says which page (by URL name) shows which photo.
 - `templates/includes/page_photo.html` draws the photo band; `templates/includes/photo_credit.html` the credit line. `templates/base.html` adds both to every page listed in `PAGE_PHOTOS`. The CSS is `.page-photo` in `static/css/prospect.css` (section 11).
 
-**Which page shows which photo today:** New York skyline on Jobs, job pages, Companies and company pages; Golden Gate on For you, Saved jobs, Profile / My search, Log in, Sign up and the password-reset pages.
+**Which page shows which photo today:** the New York skyline on every page with a photo band (Jobs, job pages, Companies, company pages, For you, Saved jobs, Profile / My search, Log in, Sign up and the password-reset pages). The Golden Gate is reserved for the Home hero. New photos can be given to individual pages later (see "To add a new photo" below).
 
 **To add a new photo:**
 1. Pick a photo on Unsplash under the free **Unsplash License** (not Unsplash+, which has its own paid licence), or one the team took itself. Wide landscapes work best: the band crops the photo to a strip.

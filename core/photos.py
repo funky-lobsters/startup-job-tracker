@@ -37,21 +37,22 @@ PHOTOS = {
     },
 }
 
-# Page (URL name) -> photo key. New York for jobs and companies, Golden Gate for your own pages and the account pages.
+# Page (URL name) -> photo key. Every page uses New York; the Golden Gate is kept for the Home hero only (Benjamin, Dec 8),
+# so Home stays unique. To give a page its own photo later, add it to PHOTOS and point that page at it here.
 PAGE_PHOTOS = {
     "jobs:list": "new-york",
     "jobs:detail": "new-york",
     "jobs:company_list": "new-york",
     "jobs:company_detail": "new-york",
-    "recommendations:list": "golden-gate",
-    "tracker:list": "golden-gate",
-    "profiles:edit": "golden-gate",
-    "login": "golden-gate",
-    "signup": "golden-gate",
-    "password_reset": "golden-gate",
-    "password_reset_done": "golden-gate",
-    "password_reset_confirm": "golden-gate",
-    "password_reset_complete": "golden-gate",
+    "recommendations:list": "new-york",
+    "tracker:list": "new-york",
+    "profiles:edit": "new-york",
+    "login": "new-york",
+    "signup": "new-york",
+    "password_reset": "new-york",
+    "password_reset_done": "new-york",
+    "password_reset_confirm": "new-york",
+    "password_reset_complete": "new-york",
 }
 
 
