@@ -296,10 +296,13 @@ class PageReaderSafetyTests(PageReaderTestCase):
                 return FakePage(self)
 
         class FakePage:
+            url = "about:blank"
+
             def __init__(self, context):
                 self.context = context
 
             def goto(self, url, **options):
+                self.url = url
                 for request in [url, "http://intranet.example.org/admin", "https://cdn.example.org/app.js", "file:///etc/x"]:
                     self.context.handler(FakeRoute(request))
                 raise RuntimeError("Timeout 25000ms exceeded")  # slow page: what it showed so far is still used
@@ -461,3 +464,133 @@ class CareersPageRobustnessTests(PageReaderTestCase):
         self.assertEqual(Company.objects.get(name="Nova").careers_url, "https://nova.example.org/careers")  # not switched
         self.assertEqual(list(Job.objects.filter(company=self.company).values_list("title", flat=True)), ["Chief of Staff"])
         self.assertEqual(page_ai.call_count, 1)
+
+
+
+def fake_browser(goto):
+    """A fake Playwright whose page.goto is `goto(page, url)` (returns a response or raises)."""
+    class Page:
+        url = "about:blank"
+
+        def goto(self, url, **options):
+            return goto(self, url)
+
+        def wait_for_load_state(self, *args, **options):
+            pass
+
+        def content(self):
+            return "<html>Careers</html>"
+
+    class Context:
+        def route(self, pattern, handler):
+            pass
+
+        def new_page(self):
+            return Page()
+
+    class Browser:
+        def new_context(self, **options):
+            return Context()
+
+        def close(self):
+            pass
+
+    class Playwright:
+        def __enter__(self):
+            browser = Browser()
+            return type("PW", (), {"chromium": type("C", (), {"launch": lambda self: browser})()})()
+
+        def __exit__(self, *args):
+            return False
+
+    sync_api = types.ModuleType("playwright.sync_api")
+    sync_api.Error = RuntimeError
+    sync_api.sync_playwright = Playwright
+    return patch.dict("sys.modules", {"playwright": types.ModuleType("playwright"), "playwright.sync_api": sync_api})
+
+
+class BrowserFallbackTests(SimpleTestCase):
+    def public(self):
+        return patch("jobs.job_boards.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.215.14", 0))])
+
+    def test_page_that_never_opened_falls_back_to_the_plain_download(self):
+        def goto(page, url):
+            raise RuntimeError("net::ERR_NAME_NOT_RESOLVED")  # page.url stays about:blank
+        with fake_browser(goto), self.public():
+            self.assertIsNone(REAL_RENDER("https://nova.example.org/careers"))
+
+    def test_error_or_bot_check_page_is_not_read_as_no_jobs(self):
+        def goto(page, url):
+            page.url = url
+            return type("Response", (), {"status": 403})()
+        with fake_browser(goto), self.public(), self.assertRaises(page_reader.PageReadError) as caught:
+            REAL_RENDER("https://nova.example.org/careers")
+        self.assertIn("HTTP 403", str(caught.exception))
+
+
+class JobLinkTests(SimpleTestCase):
+    def test_one_word_titles_need_a_posting_like_link(self):
+        for path in ["/careers/42-ops", "/jobs/3f2a9c1e-1b2c-4d5e-8f90-123456789abc", "/positions/7", "/openings/ops-2026"]:
+            self.assertTrue(page_reader.JOB_LINK.search(path), path)
+        for path in ["/careers/operations", "/careers/sales", "/team/partners", "/jobs/ops", "/about"]:
+            self.assertFalse(page_reader.JOB_LINK.search(path), path)
+
+
+class NamesStartupTests(SimpleTestCase):
+    def test_generic_words_and_the_careers_sites_own_name_dont_count(self):
+        # app.nova.com's first part is "app": that must not match every app.dover.com page.
+        self.assertFalse(scout.names_startup("https://app.dover.com/jobs/acme", "https://app.nova.com", "Nova"))
+        self.assertTrue(scout.names_startup("https://app.dover.com/jobs/nova", "https://app.nova.com", "Nova"))
+        self.assertFalse(scout.names_startup("https://notion.notion.site/Jobs", "https://jobs.example.org", "Jobs"))
+        self.assertTrue(scout.names_startup("https://nova.notion.site/Open-roles", "https://nova.example.org", "Nova"))
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", SCOUT_READS_CAREERS_PAGES=True)
+class DayToDayTests(PageReaderTestCase):
+    """How a careers page's jobs are kept from one day to the next."""
+
+    def setUp(self):
+        super().setUp()
+        self.company = Company.objects.create(name="Nova", careers_url="https://nova.example.org/careers")
+
+    def run_import(self):
+        out = StringIO()
+        call_command("import_jobs", stdout=out)
+        return out.getvalue()
+
+    def test_empty_reads_only_close_jobs_when_they_come_in_a_row(self):
+        fake = self.web({"https://nova.example.org/careers": CAREERS_HTML})
+        glitch = b"<h1>Careers</h1><p>Loading our open roles, one moment please...</p>"
+        self.ai(ai_jobs({"title": "Chief of Staff"}))
+        self.run_import()                                                     # day 1: one job
+        fake.pages["https://nova.example.org/careers"] = glitch
+        self.ai(ai_jobs())
+        self.run_import()                                                     # day 2: glitch, job kept
+        fake.pages["https://nova.example.org/careers"] = CAREERS_HTML
+        self.assertIn("unchanged since last time", self.run_import())         # day 3: page back as before
+        fake.pages["https://nova.example.org/careers"] = glitch
+        self.ai(ai_jobs())
+        self.run_import()                                                     # weeks later: one glitch
+        self.assertTrue(Job.objects.get().is_open)                            # not closed: not two in a row
+
+    def same_title_page(self, first, second):
+        rows = {"nyc": b'<li><a href="/careers/1">Account Executive</a> New York, NY</li>',
+                "austin": b'<li><a href="/careers/2">Account Executive</a> Austin, TX</li>'}
+        return b"<h1>Careers at Nova</h1><ul>" + rows[first] + rows[second] + b"</ul>"
+
+    def test_same_title_in_two_cities_both_orders(self):
+        nyc = {"title": "Account Executive", "location": "New York, NY", "link": "https://nova.example.org/careers/1"}
+        austin = {"title": "Account Executive", "location": "Austin, TX", "link": "https://nova.example.org/careers/2"}
+        for first, second, answer in [("austin", "nyc", (austin, nyc)), ("nyc", "austin", (nyc, austin))]:
+            Job.objects.all().delete()
+            Company.objects.filter(pk=self.company.pk).update(careers_page_fingerprint="")
+            saved = Job.objects.create(company=self.company, title="Account Executive", location="New York, NY",
+                                       posted_date=date(2026, 11, 1), source=Job.Source.WEBSITE,
+                                       apply_url="https://nova.example.org/careers/1")
+            self.web({"https://nova.example.org/careers": self.same_title_page(first, second)})
+            self.ai(ai_jobs(*answer))
+            self.assertIn("1 new", self.run_import())
+            jobs = {job.apply_url: job for job in Job.objects.filter(is_open=True)}
+            self.assertEqual(set(jobs), {"https://nova.example.org/careers/1", "https://nova.example.org/careers/2"})
+            self.assertEqual(jobs["https://nova.example.org/careers/1"].pk, saved.pk)  # the saved NYC job is still NYC
+            self.assertEqual(jobs["https://nova.example.org/careers/1"].location, "New York, NY")

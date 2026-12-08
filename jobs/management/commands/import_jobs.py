@@ -221,7 +221,8 @@ class Command(BaseCommand):
     def keep_page_jobs(company):
         now = timezone.now()
         kept = Job.objects.filter(company=company, source=Job.Source.WEBSITE, is_open=True).update(last_seen_at=now)
-        Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=now)
+        # The page looks as it did when it last had jobs: an earlier empty read was a glitch, so the count starts over.
+        Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=now, careers_page_empty_reads=0)
         return kept
 
     @staticmethod
@@ -262,11 +263,14 @@ class Command(BaseCommand):
         counts = {"created": 0, "updated": 0, "unchanged": 0, "closed": 0, "skipped_roles": 0}
         existing = {job.apply_url: job for job in Job.objects.filter(company=company)}
         # Careers pages: a job whose link changed (the AI gave its own link one day, none the next) is still the same
-        # job, so it's matched by its title too and keeps its "first seen" date and people's saved copies.
-        by_title = {}
+        # job, so it's matched by its title too and keeps its "first seen" date and people's saved copies. Only jobs
+        # whose own link is NOT on today's list can be matched this way (a startup may list the same title in two
+        # cities), and the same city wins over just the same title.
+        unmatched = []
         if provider == Job.Source.WEBSITE:
-            for job in Job.objects.filter(company=company, source=Job.Source.WEBSITE, is_open=True):
-                by_title.setdefault(page_reader.normalize(job.title), job)
+            todays = {posting.apply_url for posting in postings}
+            unmatched = [job for url, job in existing.items()
+                         if job.source == Job.Source.WEBSITE and job.is_open and url not in todays]
         seen = set()
 
         for posting in postings:
@@ -281,12 +285,11 @@ class Command(BaseCommand):
             seen.add(posting.apply_url)
 
             job = existing.get(posting.apply_url)
-            if job is None and provider == Job.Source.WEBSITE:
-                job = by_title.pop(page_reader.normalize(posting.title), None)
+            if job is None and unmatched:
+                job = same_job(unmatched, posting)
                 if job is not None:
-                    seen.discard(posting.apply_url)
+                    unmatched.remove(job)
                     job.apply_url = posting.apply_url  # keep the job, with its new link
-                    seen.add(job.apply_url)
             fields = {
                 "title": posting.title,
                 "location": posting.location,
@@ -320,3 +323,12 @@ class Command(BaseCommand):
         counts["closed"] = self.close_imported_jobs(company, keep=seen)
         Company.objects.filter(pk=company.pk).update(jobs_refreshed_at=now)
         return counts
+
+
+def same_job(jobs, posting):
+    """The job (from `jobs`) that a careers-page posting with a new link is: same title and city, else same title."""
+    title = page_reader.normalize(posting.title)
+    city = page_reader.normalize(posting.location)
+    same_title = [job for job in jobs if page_reader.normalize(job.title) == title]
+    return next((job for job in same_title if page_reader.normalize(job.location) == city), None) or \
+        (same_title[0] if same_title else None)

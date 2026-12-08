@@ -276,7 +276,7 @@ python manage.py scout_companies --limit 150  # a bigger first run
   on a second domain, so the scout doesn't add it (that would show its jobs twice). Look at it in **Scout leads**: if
   it's really a different startup, add it by hand under **Companies** (with its careers page); otherwise ignore it.
 - **Cost:** each AI look-up with web search is about a cent; reading a careers page is one AI call without web search
-  (a fraction of a cent), and only when the page changed. A daily run is well under $1.
+  (a fraction of a cent), only when the page changed (a page where it found no jobs is read again each run, cheaply). A daily run is well under $1.
 
 ### Runs every day by itself (one-time setup)
 

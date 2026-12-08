@@ -346,12 +346,21 @@ def careers_pages(website, ai_suggestion="", name=""):
     return pages[:2]
 
 
+GENERIC_WORDS = {"app", "www", "jobs", "job", "apply", "careers", "career", "join", "team", "hiring", "get", "try",
+                 "hello", "use", "go", "the", "company", "work", "boards", "hq"}
+
+
 def names_startup(url, website, name):
-    """True if the address (host or path) contains the startup's name or its domain's first part."""
-    keys = {scout_ai.domain_of(website).split(".")[0], re.sub(r"[^a-z0-9]", "", name.lower()),
-            "-".join(re.findall(r"[a-z0-9]+", name.lower()))}
-    address = url.lower().split("?")[0]
-    words = set(re.findall(r"[a-z0-9-]+", address)) | {w.replace("-", "") for w in re.findall(r"[a-z0-9-]+", address)}
+    """True if the part of the address that belongs to the startup (the sub-domain on the careers site, or the path)
+    contains the startup's name or its domain's name, e.g. nova.notion.site or wellfound.com/company/nova."""
+    keys = {scout_ai.domain_of(website).removeprefix("app.").split(".")[0], re.sub(r"[^a-z0-9]", "", name.lower()),
+            "-".join(re.findall(r"[a-z0-9]+", name.lower()))} - GENERIC_WORDS
+    parts = urlsplit(url.lower())
+    host = (parts.hostname or "").removeprefix("www.")
+    shared = next((h for h in CAREERS_PAGE_HOSTS if same_site(host, h)), "")
+    own = host[: -len(shared)].rstrip(".") if shared else host  # "nova" from nova.notion.site, "" from app.dover.com
+    chunks = re.findall(r"[a-z0-9-]+", own + " " + parts.path)
+    words = (set(chunks) | {c.replace("-", "") for c in chunks}) - GENERIC_WORDS
     return any(len(key) >= 3 and key in words for key in keys)
 
 

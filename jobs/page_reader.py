@@ -144,9 +144,14 @@ def render_in_browser(url):
                 context.route("**/*", guard)
                 page = context.new_page()
                 try:
-                    page.goto(url, wait_until="load", timeout=BROWSER_TIMEOUT_MS)
+                    response = page.goto(url, wait_until="load", timeout=BROWSER_TIMEOUT_MS)
                 except PlaywrightError:
-                    pass  # slow page: use whatever it has shown so far
+                    response = None  # slow page: use whatever it has shown so far
+                    if page.url in ("", "about:blank"):
+                        return None  # it never opened at all: let the plain download try
+                if response is not None and response.status >= 400:
+                    # an error or bot-check page is not "a careers page with no jobs"
+                    raise PageReadError(f"the careers page answered with an error (HTTP {response.status})")
                 try:
                     # Give the page's JavaScript a moment to fill in the job list. Pages with chat widgets or
                     # analytics never go fully quiet, so this is a short, best-effort wait.
@@ -294,7 +299,10 @@ def check_jobs(reply_text, careers_url, text, links, today):
     return postings
 
 
-JOB_LINK = re.compile(r"job|career|position|opening|role|apply|vacanc|posting|/\d{3,}|[0-9a-f]{8}-", re.I)
+# A link that looks like one job's posting, not a department page: a number or an ID after /jobs/, /careers/, ...
+# ("/careers/42-ops", "/jobs/3f2a9c1e-..."), not "/careers/operations".
+JOB_LINK = re.compile(r"/(?:jobs?|careers?|positions?|openings?|roles?|vacanc\w*|postings?|apply)/[^/]*\d"
+                      r"|/\d{3,}(?:/|$|-)|[0-9a-f]{8}-[0-9a-f]{4}-", re.I)
 
 
 def near(lines, title_lines, needle, other_titles=(), after=3):
