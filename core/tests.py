@@ -612,3 +612,11 @@ class PagePhotoTests(TestCase):
         self.assertNotIn("home", PAGE_PHOTOS)  # home has its own hero
         self.assertNotIn("golden-gate", set(PAGE_PHOTOS.values()))  # the Golden Gate is Home's alone
         self.assertNotIn("ab_page", PAGE_PHOTOS)  # the A/B test page is never changed
+
+
+class SavedJobsIconTests(TestCase):
+    def test_saved_jobs_menu_uses_the_save_buttons_bookmark(self):
+        from core.templatetags.prospect import ICONS
+        self.assertEqual(ICONS["tracker"], ICONS["save"])
+        page = self.client.get("/").content.decode()
+        self.assertIn(f'd="{ICONS["save"]}"', page)  # drawn in the sidebar and the phone tab bar
