@@ -12,7 +12,7 @@ ICONS = {
     "jobs": "M3 7h18v13H3zM8 7V4h8v3",
     "companies": "M4 21V3h11v18M15 9h5v12M8 7h3M8 11h3M8 15h3M2 21h20",
     "for_you": "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z",
-    "tracker": "M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z",
+    "tracker": "M6 3h12v18l-6-4-6 4z",  # Saved jobs: the same bookmark as the Save button
     "search": "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16.5 16.5L21 21",
     "save": "M6 3h12v18l-6-4-6 4z",
     "out": "M7 17L17 7M8 7h9v9",
