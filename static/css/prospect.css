@@ -1174,6 +1174,8 @@ fieldset.filter-industry > legend { float: left; margin-right: 6px; }
 .head-actions .button-outline { width: auto; white-space: nowrap; margin: 0; }
 .head-actions .save-form { margin: 0; }
 .job-page:has(.job-head) { padding: 28px 32px 56px; }
+/* #92: inside the white sheet under a photo, the job page needs no second bordered card (no frame-in-a-frame). */
+.photo-sheet .job-page, .photo-sheet .job-page:has(.job-head) { border: 0; padding: 0 0 56px; }
 
 /* Key facts in a row of boxes (Wellfound). */
 .fact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0 0 32px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); overflow: hidden; }
