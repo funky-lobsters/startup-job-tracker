@@ -287,7 +287,8 @@ class HomeNewestJobsTests(TestCase):
         self.assertIn('.role-chips[role="group"] > .chip { flex: none; margin: 0; border-radius: 999px; }', css)
         html = self.client.get(reverse("home")).content.decode()
         links = re.findall(r'<a class="chip" href="([^"]+)">([^<]+)</a>', html)
-        self.assertEqual([label for _, label in links], ["Product", "Operations", "Strategy", "VC / Investing"])
+        expected = [str(label) for value, label in Job.RoleType.choices if value != Job.RoleType.OTHER]
+        self.assertEqual([label for _, label in links], expected)
         for href, label in links:
             value = href.split("role=")[1]
             jobs_page = self.client.get(href).content.decode()  # the Jobs list, with that role's chip switched on
