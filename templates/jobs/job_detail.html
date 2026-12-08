@@ -23,7 +23,7 @@
       <div class="profile-head-text">
         <p class="company-name"><a href="{% url 'jobs:company_detail' job.company.pk %}">{{ job.company.name }}</a>{% if job.company.description %}<span class="company-oneliner"> · {{ job.company.description }}</span>{% endif %}</p>
         <h1>{{ job.title }}</h1>
-        <p class="job-posted">Posted <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time> · {{ job.posted_date|date:"M j, Y" }}</p>
+        <p class="job-posted">{% if job.source == "website" %}First seen{% else %}Posted{% endif %} <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time> · {{ job.posted_date|date:"M j, Y" }}</p>
       </div>
       <div class="job-actions head-actions" aria-label="Apply or save">
         {% include "includes/save_job_button.html" with job=job %}
@@ -44,6 +44,7 @@
       <div><dt>Employment</dt><dd>{{ job.employment_type|default:"Not listed" }}</dd></div>
       <div class="fact-pay"><dt>Pay</dt><dd>{{ job.compensation|default:"Not listed" }}</dd></div>
     </dl>
+    {% if job.source == "website" %}<p class="ai-read-hint">Our AI read this job from {{ job.company.name }}&rsquo;s own careers page. Check the details there before you apply.</p>{% endif %}
     {% if match_reasons %}<p class="match-you">{% icon "check" 16 %} Matches your search: {{ match_reasons|join:" · " }}</p>{% endif %}
     <div class="tags job-tags-row">
       <span class="tag">{{ job.get_role_type_display }}</span>

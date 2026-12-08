@@ -10,7 +10,8 @@ No hand-made list. Every run:
 
 2. **Check each new lead** (`check_lead`), our own code, no guessing:
    - find its job board: links to Ashby / Greenhouse / Lever on its website or careers page, the careers page the AI
-     suggested, or its YC jobs page;
+     suggested, or its YC jobs page; if it has none, the AI reads its own careers page (jobs/page_reader.py, every job
+     checked against the page);
    - download the jobs and keep the startup **only if at least one open role fits our users** (product, strategy,
      operations, VC, other business roles). Engineering-only startups are not added.
    - for the ones we keep, the AI looks up stage, industry, location and a one-line description (web search);
@@ -37,7 +38,7 @@ from django.utils import timezone
 
 from recommendations.ai import AIError
 
-from . import scout_ai
+from . import page_reader, scout_ai
 from .job_boards import (USER_AGENT, JobBoardError, RateLimited, careers_url_for, classify_role, download,
                          fetch_jobs, parse_careers_url)
 from .models import Company, Job, ScoutLead
@@ -178,7 +179,7 @@ def leads_to_check(limit):
 
 # --- 2. Checking one lead ----------------------------------------------------------------------------------------
 
-def check_lead(lead, use_ai=True, all_roles=False):
+def check_lead(lead, use_ai=True, all_roles=False, read_pages=True):
     """Decide about one lead and save the decision (and the company, if added). Returns a Check."""
     existing = existing_company(lead)
     if existing:
@@ -225,12 +226,46 @@ def check_lead(lead, use_ai=True, all_roles=False):
             continue
         if not profile and use_ai:
             profile, ai_note = ai_profile(lead)
-        from .management.commands.import_jobs import Command as ImportJobs  # the normal importer
-        with transaction.atomic():  # only the saving; the downloads above happen outside the transaction
-            company = add_company(lead, provider, board, profile)
-            counts = ImportJobs().import_company(company, provider, postings, all_roles)
-            reason = f"{counts['created']} business roles on {Job.Source(provider).label}" + (f"; {ai_note}" if ai_note else "")
-            return finish(lead, Check(True, reason, company=company, counts=counts), status=ScoutLead.Status.ADDED)
+        return add(lead, profile, ai_note, careers_url_for(provider, board), provider, postings, all_roles)
+
+    # No job board we can read: let the AI read the startup's own careers page (jobs/page_reader.py).
+    if not boards and read_pages and use_ai and page_reader.enabled():
+        if not profile:
+            profile, ai_note = ai_profile(lead)
+        for page_url in careers_pages(lead.website, profile.get("careers_url"), lead.name):
+            owner = page_owner(page_url)
+            if owner:
+                tried.append(f"careers page {page_url} already belongs to {owner.name}, which we list")
+                continue
+            try:
+                result = page_reader.read_careers_page(lead.name, page_url,
+                                                       usable_board=lambda p, b: board_owner(p, b) is None)
+            except page_reader.PageReadError as error:
+                tried.append(f"careers page {page_url} couldn't be read ({error})")
+                continue
+            if result.get("boards"):  # the page (after its JavaScript ran) embeds a job board after all
+                for provider, board in result["boards"]:
+                    owner = board_owner(provider, board)
+                    if owner:
+                        tried.append(f"{Job.Source(provider).label} board {board!r} already belongs to {owner.name}, "
+                                     "which we list")
+                        continue
+                    try:
+                        postings = fetch_jobs(provider, board)
+                    except RateLimited:
+                        raise  # not the startup's fault: run() leaves it for the next run
+                    except JobBoardError:
+                        continue
+                    if any(not p.technical and classify_role(p.title, p.department) for p in postings) or all_roles:
+                        return add(lead, profile, ai_note, careers_url_for(provider, board), provider, postings, all_roles)
+                continue
+            postings = result.get("postings") or []
+            business = [p for p in postings if classify_role(p.title, p.department) is not None]
+            if business or (postings and all_roles):
+                return add(lead, profile, ai_note, page_url, Job.Source.WEBSITE, postings, all_roles,
+                           page_fingerprint=result.get("fingerprint", ""))
+            tried.append(f"careers page {page_url} lists {len(postings)} open jobs, none of them business roles"
+                         if postings else f"careers page {page_url} lists no open jobs")
 
     if not tried:
         reason = ("no job board we can read on its website yet (Ashby, Greenhouse, Lever or YC)"
@@ -284,14 +319,80 @@ def ai_profile(lead):
         return {}, f"AI look-up skipped ({error})"
 
 
-def add_company(lead, provider, board, profile):
+def add(lead, profile, ai_note, careers_url, provider, postings, all_roles, page_fingerprint=""):
+    """Save the company and its jobs (one transaction; the downloads happened before) and the lead's decision."""
+    from .management.commands.import_jobs import Command as ImportJobs  # the normal importer
+    with transaction.atomic():
+        company = add_company(lead, careers_url, profile, page_fingerprint)
+        counts = ImportJobs().import_company(company, provider, postings, all_roles)
+        reason = f"{counts['created']} business roles on {Job.Source(provider).label}" + (f"; {ai_note}" if ai_note else "")
+        return finish(lead, Check(True, reason, company=company, counts=counts), status=ScoutLead.Status.ADDED)
+
+
+def careers_pages(website, ai_suggestion="", name=""):
+    """Pages to read for a startup without a job board: its careers links, then the AI's suggestion, at most 2.
+
+    The AI's suggestion must be on the startup's own site, or on a site startups use for careers pages with the
+    startup's name in the address (wellfound.com/company/nova/jobs, nova.notion.site/...): never a page of some other
+    company on a shared site, or the careers page of the careers-site company itself."""
+    pages = careers_links(website)
+    suggestion = scout_ai.clean_website(ai_suggestion, keep_path=True) if ai_suggestion else ""
+    if suggestion and suggestion not in pages and not parse_careers_url(suggestion):
+        host = scout_ai.domain_of(suggestion)
+        if same_site(host, scout_ai.domain_of(website)):
+            pages.append(suggestion)
+        elif any(same_site(host, h) for h in CAREERS_PAGE_HOSTS) and names_startup(suggestion, website, name):
+            pages.append(suggestion)
+    return pages[:2]
+
+
+GENERIC_WORDS = {"app", "www", "jobs", "job", "apply", "careers", "career", "join", "team", "hiring", "get", "try",
+                 "hello", "use", "go", "the", "company", "work", "boards", "hq"}
+
+
+def names_startup(url, website, name):
+    """True if the part of the address that belongs to the startup (the sub-domain on the careers site, or the path)
+    contains the startup's name or its domain's name, e.g. nova.notion.site or wellfound.com/company/nova."""
+    keys = {scout_ai.domain_of(website).removeprefix("app.").split(".")[0], re.sub(r"[^a-z0-9]", "", name.lower()),
+            "-".join(re.findall(r"[a-z0-9]+", name.lower()))} - GENERIC_WORDS
+    parts = urlsplit(url.lower())
+    host = (parts.hostname or "").removeprefix("www.")
+    shared = next((h for h in CAREERS_PAGE_HOSTS if same_site(host, h)), "")
+    own = host[: -len(shared)].rstrip(".") if shared else host  # "nova" from nova.notion.site, "" from app.dover.com
+    chunks = re.findall(r"[a-z0-9-]+", own + " " + parts.path)
+    words = (set(chunks) | {c.replace("-", "") for c in chunks}) - GENERIC_WORDS
+    return any(len(key) >= 3 and key in words for key in keys)
+
+
+def page_owner(url):
+    """The company we list whose careers page this is (ignoring http/https, www and a trailing slash)."""
+    def key(address):
+        parts = urlsplit(address.strip())
+        return ((parts.hostname or "").removeprefix("www.") + parts.path.rstrip("/")).lower()
+    wanted = key(url)
+    for company in Company.objects.exclude(careers_url=""):
+        if key(company.careers_url) == wanted:
+            return company
+    return None
+
+
+# Sites startups often use for a careers page that isn't a job board we read directly (with the startup's name in
+# the address). Not the careers-tool companies' own websites (gem.com/careers is Gem's own jobs).
+CAREERS_PAGE_HOSTS = ("notion.site", "notion.so", "wellfound.com", "apply.workable.com", "breezy.hr",
+                      "recruitee.com", "teamtailor.com", "rippling-ats.com", "bamboohr.com", "pinpointhq.com",
+                      "app.dover.com", "jobs.gem.com", "homerun.co", "welcometothejungle.com", "polymer.co",
+                      "jobs.gusto.com")
+
+
+def add_company(lead, careers_url, profile, page_fingerprint=""):
     facts = lead.facts
     stage = profile.get("stage") or yc_stage_guess(facts)
     industry = profile.get("industry") or YC_INDUSTRIES.get(facts.get("industry"), "")
     company = Company.objects.create(
         name=unique_name(lead.name),
         website=lead.website,
-        careers_url=careers_url_for(provider, board),
+        careers_url=careers_url,
+        careers_page_fingerprint=page_fingerprint,
         stage=stage,
         industry=industry,
         location=(profile.get("location") or facts.get("location") or "")[:200],
@@ -315,7 +416,8 @@ def yc_stage_guess(facts):
 
 
 def unique_name(name):
-    """Company names are unique; two different startups can share one ("Atlas"). Add a number if needed."""
+    """Company names must be unique. Same-named startups are normally left for the team (same_name_elsewhere), so
+    this is only a safety net, e.g. when two leads with the same name are added in one run; it adds a number."""
     candidate, number = name, 2
     while Company.objects.filter(name__iexact=candidate).exists():
         candidate, number = f"{name} ({number})", number + 1
@@ -350,7 +452,11 @@ def boards_on_page(url):
     direct = parse_careers_url(url)
     if direct:
         return [direct]
-    page = read_page(url)
+    return boards_in_html(read_page(url))
+
+
+def boards_in_html(page):
+    """Ashby / Greenhouse / Lever boards that a page's HTML links to or embeds."""
     found = []
     for provider, pattern in BOARD_LINKS:
         for board in pattern.findall(page):
@@ -447,10 +553,11 @@ class _Links(HTMLParser):
 
 # --- 3. One run ------------------------------------------------------------------------------------------------
 
-def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, log=print):
+def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, read_pages=True, log=print):
     """Find leads, check up to `limit` of them, add the good ones. Returns a summary dict."""
     reset_caches()
-    summary = {"new_leads": 0, "checked": 0, "added": 0, "rejected": 0, "already_listed": 0, "jobs": 0, "problems": []}
+    summary = {"new_leads": 0, "checked": 0, "added": 0, "rejected": 0, "already_listed": 0, "check_by_hand": 0,
+               "jobs": 0, "problems": []}
     if "yc" in sources:
         try:
             summary["new_leads"] += find_yc_leads(min_year)
@@ -466,7 +573,7 @@ def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, log=print)
 
     for lead in leads_to_check(limit):
         try:
-            check = check_lead(lead, use_ai=use_ai, all_roles=all_roles)
+            check = check_lead(lead, use_ai=use_ai, all_roles=all_roles, read_pages=read_pages)
         except RateLimited as error:
             # The lead stays as it was (checked again next run). Stop here instead of asking again and again.
             summary["problems"].append(f"Stopped early: {error}. The remaining startups are checked on the next run.")
@@ -482,10 +589,11 @@ def run(*, sources, limit, min_year, topics, use_ai, all_roles=False, log=print)
             summary["added"] += 1
             summary["jobs"] += check.counts.get("created", 0)
             log(f"+ {check.company.name}: added ({check.reason})")
-        elif lead.status in (ScoutLead.Status.ALREADY_LISTED, ScoutLead.Status.CHECK_BY_HAND):
+        elif lead.status == ScoutLead.Status.CHECK_BY_HAND:
+            summary["check_by_hand"] += 1
+            log(f"? {lead.name}: {check.reason}")
+        elif lead.status == ScoutLead.Status.ALREADY_LISTED:
             summary["already_listed"] += 1
-            if lead.status == ScoutLead.Status.CHECK_BY_HAND:
-                log(f"? {lead.name}: {check.reason}")
         else:
             summary["rejected"] += 1
             log(f"- {lead.name}: not added ({check.reason})")

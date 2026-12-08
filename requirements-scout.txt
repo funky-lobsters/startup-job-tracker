@@ -1,0 +1,3 @@
+# Extra packages for the daily "Refresh startups" GitHub Action only (not installed on Render).
+# Playwright drives an invisible Chromium so the AI can read careers pages that only show jobs after JavaScript runs.
+playwright==1.65.3

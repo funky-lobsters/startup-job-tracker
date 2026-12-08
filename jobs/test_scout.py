@@ -321,7 +321,8 @@ class CheckLeadTests(ScoutTestCase):
         self.yc_lead()
         self.web({f"{YC}/companies/acme/jobs": yc_jobs_page("acme", yc_job("acme", 1, "Chief of Staff"))})
         lines = []
-        self.run_scout(log=lines.append)
+        summary = self.run_scout(log=lines.append)
+        self.assertEqual((summary["check_by_hand"], summary["already_listed"]), (1, 0))
         self.assertEqual(Company.objects.count(), 1)  # maybe the same startup on a second domain: never listed twice
         lead = ScoutLead.objects.get()
         self.assertEqual(lead.status, ScoutLead.Status.CHECK_BY_HAND)

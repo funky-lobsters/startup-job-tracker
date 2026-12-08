@@ -109,11 +109,15 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   (Ashby, Greenhouse or Lever links found on its website, or its YC jobs page, read from the JSON inside the page) with
   at least one open business role. Only then does the LLM look up stage, industry and city, with a fixed JSON answer
   format; made-up values are dropped and the LLM can never add a company or a job by itself. Every decision is saved
-  with its reason (admin → Scout leads). A GitHub Action runs it every morning against staging and production, using the
+  with its reason (admin → Scout leads). Startups without a job board get their own careers page read by the LLM
+  (in an invisible browser, Playwright, in the daily Action): structured output of title / location / link per job, and
+  our code keeps a job only if its title is really on the page and its link is one of the page's links; the LLM is only
+  called again when the page's fingerprint changes. A GitHub Action runs it every morning against staging and production, using the
   code version each site runs, and refreshes all jobs. It is polite (robots.txt, 2 s between YC pages, backs off on
   HTTP 429), and the import that runs at app start-up now has a 30-second budget (issue #69).
-- **Files / PRs:** `jobs/scout.py`, `jobs/scout_ai.py`, `jobs/job_boards.py` (YC board, polite downloads),
-  `jobs/management/commands/scout_companies.py`, `.github/workflows/refresh-startups.yml`; tests in `jobs/test_scout.py`;
+- **Files / PRs:** `jobs/scout.py`, `jobs/scout_ai.py`, `jobs/page_reader.py` (careers pages), `jobs/job_boards.py` (YC board, polite downloads),
+  `jobs/management/commands/scout_companies.py`, `.github/workflows/refresh-startups.yml`; tests in `jobs/test_scout.py`
+  and `jobs/test_page_reader.py`;
   issue #108.
 - **See it working:** on staging, **Companies** and **Jobs** show startups with an orange **YC W26**-style tag (and their
   stage); filter Jobs by **Strategy** to see roles like Founder's Associate or Chief of Staff at seed-stage startups. On

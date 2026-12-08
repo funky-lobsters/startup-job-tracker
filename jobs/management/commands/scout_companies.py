@@ -11,6 +11,7 @@ Options:
   --topics 2               how many news topics to search this run (they take turns day by day; each is one search)
   --since-year 2024        oldest YC batch year to consider (default: two years ago)
   --no-ai                  don't use the AI (no news search; stage and industry come from YC's data)
+  --no-page-reading        don't let the AI read startups' own careers pages (job boards only)
 
 Costs (OpenRouter): each AI call with web search costs about one cent, so a run with --limit 40 and 2 topics costs
 well under $1. Without OPENROUTER_API_KEY it runs with --no-ai automatically.
@@ -34,6 +35,7 @@ class Command(BaseCommand):
         parser.add_argument("--topics", type=int, default=2, help="How many news topics to search this run.")
         parser.add_argument("--since-year", type=int, default=date.today().year - 2, help="Oldest YC batch year.")
         parser.add_argument("--no-ai", action="store_true", help="Don't use the AI.")
+        parser.add_argument("--no-page-reading", action="store_true", help="Don't let the AI read careers pages.")
         parser.add_argument("--all-roles", action="store_true", help="Also add startups hiring only engineers/designers.")
 
     def handle(self, *args, **options):
@@ -48,10 +50,12 @@ class Command(BaseCommand):
         topics = [NEWS_TOPICS[(start + i) % len(NEWS_TOPICS)] for i in range(max(0, min(options["topics"], len(NEWS_TOPICS))))]
 
         summary = scout.run(sources=sources, limit=max(0, options["limit"]), min_year=options["since_year"],
-                            topics=topics, use_ai=use_ai, all_roles=options["all_roles"], log=self.stdout.write)
+                            topics=topics, use_ai=use_ai, all_roles=options["all_roles"],
+                            read_pages=not options["no_page_reading"], log=self.stdout.write)
         for problem in summary["problems"]:
             self.stdout.write(self.style.WARNING(problem))
         self.stdout.write(self.style.SUCCESS(
             f"Done: {summary['new_leads']} new leads found; checked {summary['checked']}: {summary['added']} added "
-            f"({summary['jobs']} jobs), {summary['rejected']} not added, {summary['already_listed']} already on the site."
+            f"({summary['jobs']} jobs), {summary['rejected']} not added, {summary['already_listed']} already on the site, "
+            f"{summary['check_by_hand']} to check by hand (admin -> Scout leads)."
         ))

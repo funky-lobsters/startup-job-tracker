@@ -4,8 +4,10 @@
 #   1. Asks the site which version of our code it runs (/health/) and uses exactly that version, so it always
 #      matches that site's database (production is only updated on purpose).
 #   2. `scout_companies`: finds young startups (YC's directory of hiring companies + the AI's web search for new
-#      seed / Series A rounds), checks each one has open business roles on a job board we can read, and adds it.
-#   3. `import_jobs`: refreshes the jobs of every company (new jobs added, filled jobs closed).
+#      seed / Series A rounds), checks each one has open business roles (on a job board we can read, or on its own
+#      careers page, which the AI reads in an invisible browser and our code checks), and adds it.
+#   3. `import_jobs`: refreshes the jobs of every company (new jobs added, filled jobs closed; careers pages are only
+#      re-read by the AI when they changed).
 #   4. `pick_brand_tints`: picks the logo colour for new companies.
 # The log of each run (Actions tab -> "Refresh startups" -> a run) lists every startup added or skipped, and why.
 #
@@ -109,7 +111,14 @@ jobs:
           python-version: "3.13"
           cache: pip
       - if: steps.setup.outputs.run == 'yes'
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          # The invisible browser for careers pages that need JavaScript (versions with the page reader only).
+          if [ -f requirements-scout.txt ]; then
+            # Without the browser the scout still works (plain page downloads), so a failed install isn't fatal.
+            { pip install -r requirements-scout.txt && python -m playwright install --with-deps chromium; } \
+              || echo "::warning::The invisible browser couldn't be installed; careers pages use plain downloads today."
+          fi
 
       - name: Find new startups and refresh jobs
         if: steps.setup.outputs.run == 'yes'
@@ -124,6 +133,7 @@ jobs:
             echo "::warning::Couldn't use the ${{ matrix.site }} database (not reachable, or not on this code version yet); skipping."; exit 0
           fi
           case "$LIMIT" in ''|*[!0-9]*) echo "::warning::'$LIMIT' isn't a number; using 60."; LIMIT=60 ;; esac
+          LIMIT=$(( 10#$LIMIT ))   # "08" means 8 (not an octal number)
           site_limit=$(( LIMIT / ${{ matrix.share }} )); [ "$site_limit" -ge 1 ] || site_limit=1
           scout_status=0
           if python manage.py help scout_companies > /dev/null 2>&1; then
@@ -146,7 +156,7 @@ jobs:
             echo "- Code version: \`${{ steps.version.outputs.commit }}\`"
             if [ -f scout.log ]; then
               echo "- $(tail -n 1 scout.log)"; echo ""; echo '```'
-              { grep '^+ ' scout.log || echo "(no new startups today)"; } | head -50   # grep finding nothing is fine
+              grep -m 50 '^+ ' scout.log || echo "(no new startups today)"   # first 50; finding none is fine
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
