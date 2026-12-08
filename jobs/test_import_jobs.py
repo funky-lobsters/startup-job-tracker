@@ -110,10 +110,10 @@ class ClassifyRoleTests(SimpleTestCase):
             "Revenue Operations": Job.RoleType.OPERATIONS,
             "Investment Associate": Job.RoleType.VC_INVESTING,
             "MBA Venture Fellow": Job.RoleType.VC_INVESTING,
-            "Account Executive | Strategic": Job.RoleType.OTHER,  # "Strategic" = big customers, not strategy
+            "Account Executive | Strategic": Job.RoleType.SALES_BD,  # "Strategic" = big customers, not strategy
             "Customer Success Manager, Strategic": Job.RoleType.OTHER,
             "Senior Product & Regulatory Counsel - Investment Products": Job.RoleType.OTHER,
-            "Field Marketing Manager, Europe": Job.RoleType.OTHER,
+            "Field Marketing Manager, Europe": Job.RoleType.GROWTH_MARKETING,
         }
         for title, expected in cases.items():
             self.assertEqual(classify_role(title), expected, title)

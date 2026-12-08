@@ -127,10 +127,15 @@ class Job(models.Model):
         YC = "yc", "Y Combinator jobs"
 
     class RoleType(models.TextChoices):
+        """The kind of job. `classify_role` in jobs/job_boards.py sorts imported jobs into these from their title.
+        Profiles (profiles/models.py) use the same list, so a new role here also appears in the profile chips."""
         PRODUCT = "product", "Product"
         OPERATIONS = "operations", "Operations"
         STRATEGY = "strategy", "Strategy"
         VC_INVESTING = "vc_investing", "VC / Investing"
+        FINANCE = "finance", "Finance"                            # issue #95
+        GROWTH_MARKETING = "growth_marketing", "Growth / Marketing"
+        SALES_BD = "sales_bd", "Sales / BD"
         OTHER = "other", "Other"
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="jobs")

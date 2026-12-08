@@ -1,14 +1,11 @@
 from django.conf import settings
 from django.db import models
 
-# Same keys as the job filters (issue #26), so recommendations (#32) can compare a profile with jobs.
-ROLE_TYPE_CHOICES = [
-    ("product", "Product"),
-    ("operations", "Operations"),
-    ("strategy", "Strategy"),
-    ("vc_investing", "VC / Investing"),
-    ("other", "Other"),
-]
+from jobs.models import Job
+
+# Same keys as the job filters (issue #26), so recommendations (#32) can compare a profile with jobs. Taken straight
+# from the job's role list, so a role added there (e.g. Finance, issue #95) is also a profile chip.
+ROLE_TYPE_CHOICES = list(Job.RoleType.choices)
 STAGE_CHOICES = [
     ("pre_seed", "Pre-seed"),
     ("seed", "Seed"),
