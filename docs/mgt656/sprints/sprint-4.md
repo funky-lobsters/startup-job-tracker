@@ -58,7 +58,7 @@ location strings like "CA, US / TX, US / Remote (US)" ([#149](https://github.com
 
 ## A/B test: Kyle's daily traffic
 
-Kyle's bot visits our production A/B page ([`/26fd193`](https://funky-lobsters.onrender.com/26fd193)) daily. We cleaned our own test visits out of it on
+Kyle's bot visits our production A/B page (`/26fd193`, not linked here so clicks don't add visits) daily. We cleaned our own test visits out of it on
 Dec 2; the first bot visits arrived on Dec 5. Live numbers are on [`/26fd193/stats`](https://funky-lobsters.onrender.com/26fd193/stats): totals, a breakdown by
 traffic source (`sources`) and by day (`days`, the day of each visitor's first visit, New Haven time).
 
@@ -71,10 +71,10 @@ traffic source (`sources`) and by day (`days`, the day of each visitor's first v
 | Dec 7 | 38 / 46 (83%) | 8 / 54 (15%) |
 | Dec 8 | 38 / 48 (79%) | 0 / 52 (0%) |
 | Dec 9 | 44 / 48 (92%) | 6 / 52 (12%) |
-| Dec 10 (so far) | 35 / 44 (80%) | 4 / 42 (10%) |
-| **Total** | **247 / 299 (83%)** | **29 / 287 (10%)** |
+| Dec 10 (so far) | 36 / 45 (80%) | 4 / 43 (9%) |
+| **Total** | **248 / 300 (83%)** | **29 / 288 (10%)** |
 
-`preferred` is **kudos**, by a wide and steady margin every day. The 50/50 assignment holds (299 vs 287 visitors).
+`preferred` is **kudos**, by a wide and steady margin every day. The 50/50 assignment holds (300 vs 288 visitors).
 
 **Traffic sources:** every visit so far arrived without a `Referer` header, so all are counted as `direct`. Our source
 tracking itself works: on staging, visits from `law.yale.edu` and `som.yale.edu` are recorded correctly.
