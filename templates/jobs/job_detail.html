@@ -98,7 +98,7 @@
                   <div class="job-row-logo tinted" style="--tint: {{ other.company.tint }}">{% include "includes/logo.html" with company=other.company size=36 %}</div>
                   <div class="job-row-main">
                     <h3 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' other.pk %}{% if back %}?back={{ back|urlencode:'' }}{% endif %}">{{ other.title }}</a></h3>
-                    <p class="job-row-company">{{ other.company.name }} · {{ other.location }}</p>
+                    <p class="job-row-company">{{ other.company.name }} · {{ other.location|short_location }}</p>
                   </div>
                   <time class="job-row-date" datetime="{{ other.posted_date|date:'Y-m-d' }}">{{ other.posted_date|posted_ago }}</time>
                 </article>
@@ -119,7 +119,7 @@
         {% if more_here %}
           <h3>More jobs at {{ job.company.name }}</h3>
           <ul class="link-list">
-            {% for other in more_here %}<li><a href="{% url 'jobs:detail' other.pk %}{% if back %}?back={{ back|urlencode:'' }}{% endif %}">{{ other.title }}</a><span>{{ other.location }}</span></li>{% endfor %}
+            {% for other in more_here %}<li><a href="{% url 'jobs:detail' other.pk %}{% if back %}?back={{ back|urlencode:'' }}{% endif %}">{{ other.title }}</a><span title="{{ other.location }}">{{ other.location|short_location }}</span></li>{% endfor %}
           </ul>
         {% endif %}
         <a class="button-outline" href="{% url 'jobs:company_detail' job.company.pk %}">See {{ job.company.name }}&rsquo;s page</a>

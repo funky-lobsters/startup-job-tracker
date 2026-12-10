@@ -41,7 +41,7 @@
                 <small><a href="{% url 'jobs:company_detail' saved.job.company.pk %}">{{ saved.job.company.name }}</a></small>
               </div>
               <strong><a href="{% url 'jobs:detail' saved.job.pk %}">{{ saved.job.title }}</a></strong>
-              {% if saved.job.location %}<small>{{ saved.job.location }}</small>{% endif %}
+              {% if saved.job.location %}<small title="{{ saved.job.location }}">{{ saved.job.location|short_location }}</small>{% endif %}
               {% if not saved.job.is_open %}<small class="closed-label"><mark>No longer listed</mark></small>{% endif %}
               <small class="card-date">Saved <time datetime="{{ saved.saved_at|date:'Y-m-d' }}">{{ saved.saved_at|date:"M j" }}</time></small>
               <form method="post" action="{% url 'tracker:status' saved.pk %}" class="move-form">

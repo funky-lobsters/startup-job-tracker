@@ -41,7 +41,7 @@
               <article class="job job-row job-row-compact" id="job-{{ job.pk }}">
                 <div class="job-row-main">
                   <h3 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h3>
-                  <p class="job-row-company">{{ job.get_role_type_display }} · {{ job.location }}
+                  <p class="job-row-company">{{ job.get_role_type_display }} · {{ job.location|short_location }}
                     <span class="job-row-date-inline"> · {{ job.posted_date|posted_ago }}</span></p>
                 </div>
                 <time class="job-row-date" datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time>
