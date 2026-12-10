@@ -55,14 +55,15 @@ class BrowserTestCase(StaticLiveServerTestCase):
 
     def setUp(self):
         stages = [Company.Stage.SEED, Company.Stage.SERIES_A, Company.Stage.SERIES_B_PLUS]
-        companies = [Company.objects.create(name=f"E2E Startup {i}", website=f"https://e2e-startup-{i}.example.com",
+        # Websites on .test, not example.com: "For you" leaves out example.com companies as fake demo ones (#91).
+        companies = [Company.objects.create(name=f"E2E Startup {i}", website=f"https://e2e-startup-{i}.test",
                                             description="A made-up startup for browser tests.", stage=stages[i % 3])
                      for i in range(4)]
         for i in range(32):  # enough jobs that the list scrolls on every screen
             Job.objects.create(company=companies[i % 4], title=f"{ROLES[i % 4].label} role {i}",
                                location=LOCATIONS[i % len(LOCATIONS)], role_type=ROLES[i % 4],
                                posted_date=date(2026, 12, 1) - timedelta(days=i),
-                               apply_url=f"https://e2e-startup-{i % 4}.example.com/careers/{i}")
+                               apply_url=f"https://e2e-startup-{i % 4}.test/careers/{i}")
         self.problems = []
 
     # ---------- helpers ----------
@@ -184,10 +185,10 @@ class PublicPagesTests(BrowserTestCase):
             with self.subTest(size=size, control="job page and Apply"):
                 page.locator("main a.stretched").nth(2).click()
                 page.wait_for_load_state("load")
-                self.assertRegex(self.path(page), r"^/jobs/\d+/$")
+                self.assertRegex(urlsplit(page.url).path, r"^/jobs/\d+/$")  # job links carry ?back= (the way back)
                 apply = page.locator("a:has-text('Apply')").first
                 self.assertEqual(apply.get_attribute("target"), "_blank")
-                self.assertTrue(apply.get_attribute("href").startswith("https://e2e-startup-"))
+                self.assertRegex(apply.get_attribute("href"), r"^https://e2e-startup-\d\.test/careers/\d+$")
 
 
 class StudentJourneyTests(BrowserTestCase):
@@ -196,7 +197,7 @@ class StudentJourneyTests(BrowserTestCase):
             page = self.open_page(size)
             with self.subTest(size=size, step="sign up"):
                 self.sign_up(page, f"student-{size}")
-                self.assertEqual(self.path(page), "/")
+                self.assertEqual(self.path(page), "/profile/")  # new accounts start on "My search" (#131)
 
             with self.subTest(size=size, step="save keeps your place (#116)"):
                 self.go(page, "/jobs/?view=all")
@@ -208,7 +209,7 @@ class StudentJourneyTests(BrowserTestCase):
                 button.click()
                 page.wait_for_load_state("load")
                 self.assertGreater(page.evaluate("scrollY"), before / 2)
-                self.assertTrue(page.locator(f"a[aria-label='Saved: {title}. Open your tracker']").is_visible())
+                self.assertTrue(page.locator(f"a[aria-label='Saved: {title}. View your saved jobs']").is_visible())
 
             with self.subTest(size=size, step="tracker: move a card"):
                 self.go(page, "/tracker/")
@@ -231,13 +232,14 @@ class StudentJourneyTests(BrowserTestCase):
                 page.fill("textarea[name=about]", "Product or strategy role at a seed-stage startup in New York.")
                 page.locator("form:has(textarea[name=about]) button[type=submit]").click()
                 page.wait_for_load_state("load")
-                if not page.locator("details.add-more").evaluate("d => d.open"):
-                    page.locator("details.add-more summary").click()
-                role_form = page.locator("form.add-form:has(input[name=kind][value=role])")
-                role_form.locator("select[name=value]").select_option("product")
-                role_form.locator("button").click()
-                page.wait_for_load_state("load")
-                self.assertIn("Product", page.locator(".search-chips").inner_text())
+                # Toggle chips (Dec 7): tap "Product" under Role; it saves in the background and comes back ticked.
+                chips = "#toggle-role form.toggle-form button.toggle-chip"
+                chip = f"{chips}:has-text('Product')"
+                self.assertEqual(page.locator(chip).get_attribute("aria-pressed"), "false")
+                page.locator(chip).click()
+                page.locator(f"{chips}[aria-pressed=true]:has-text('Product')").wait_for()
+                self.go(page, "/profile/")  # and it is still ticked after a reload
+                self.assertEqual(page.locator(chip).get_attribute("aria-pressed"), "true")
                 self.check_page(page, f"{size} profile")
 
             with self.subTest(size=size, step="For you fails politely without the AI"):
@@ -249,5 +251,5 @@ class StudentJourneyTests(BrowserTestCase):
             with self.subTest(size=size, step="log out"):
                 page.locator("button:has-text('Log out'), button[aria-label='Log out']").locator("visible=true").first.click()
                 page.wait_for_load_state("load")
-                self.go(page, "/tracker/")
+                self.go(page, "/profile/")  # needs a login (logged out, /tracker/ shows an explainer instead, #129)
                 self.assertTrue(self.path(page).startswith("/login/"))
