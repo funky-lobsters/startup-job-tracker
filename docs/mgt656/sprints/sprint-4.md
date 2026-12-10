@@ -12,7 +12,7 @@ on production before the A/B run.
 
 ## What shipped
 
-29 pull requests merged, 25 issues closed.
+30 pull requests merged, 26 issues closed.
 
 - **A startup scout instead of a hand-made list** ([#108](https://github.com/funky-lobsters/startup-job-tracker/issues/108); PRs [#143](https://github.com/funky-lobsters/startup-job-tracker/pull/143), [#148](https://github.com/funky-lobsters/startup-job-tracker/pull/148)). Every morning a GitHub Action reads YC's directory of
   hiring startups and asks the AI (with web search) for startups that just raised a pre-seed, seed or Series A round.
@@ -33,8 +33,8 @@ on production before the A/B run.
 - **Accounts and reliability:** forgot password by email ([#118](https://github.com/funky-lobsters/startup-job-tracker/issues/118), PR [#124](https://github.com/funky-lobsters/startup-job-tracker/pull/124)), a limit on wrong-password attempts plus
   HSTS ([#120](https://github.com/funky-lobsters/startup-job-tracker/issues/120), PR [#123](https://github.com/funky-lobsters/startup-job-tracker/pull/123)), custom 404 / 500 pages ([#119](https://github.com/funky-lobsters/startup-job-tracker/issues/119), PR [#121](https://github.com/funky-lobsters/startup-job-tracker/pull/121)), and a 30-second limit on the job import when the site
   wakes up ([#69](https://github.com/funky-lobsters/startup-job-tracker/issues/69), PR [#150](https://github.com/funky-lobsters/startup-job-tracker/pull/150)).
-- **Technical challenge:** items 6 (measured performance) and 7 (the scout: AI web search and outside data on a schedule)
-  in [`technical.md`](../technical.md).
+- **Technical challenge:** items 6 (measured performance), 7 (the scout: AI web search and outside data on a schedule)
+  and 8 (browser tests and accessibility checks in CI, [#125](https://github.com/funky-lobsters/startup-job-tracker/issues/125), PR [#133](https://github.com/funky-lobsters/startup-job-tracker/pull/133)) in [`technical.md`](../technical.md).
 
 Production gets the final build of `main` (this report included) before Kyle's A/B window and then stays on it;
 `commit` on [`/health/`](https://funky-lobsters.onrender.com/health/) shows which build is live.
@@ -71,10 +71,10 @@ traffic source (`sources`) and by day (`days`, the day of each visitor's first v
 | Dec 7 | 38 / 46 (83%) | 8 / 54 (15%) |
 | Dec 8 | 38 / 48 (79%) | 0 / 52 (0%) |
 | Dec 9 | 44 / 48 (92%) | 6 / 52 (12%) |
-| Dec 10 | 34 / 42 (81%) | 4 / 39 (10%) |
-| **Total** | **246 / 297 (83%)** | **29 / 284 (10%)** |
+| Dec 10 (so far) | 35 / 44 (80%) | 4 / 42 (10%) |
+| **Total** | **247 / 299 (83%)** | **29 / 287 (10%)** |
 
-`preferred` is **kudos**, by a wide and steady margin every day. The 50/50 assignment holds (297 vs 284 visitors).
+`preferred` is **kudos**, by a wide and steady margin every day. The 50/50 assignment holds (299 vs 287 visitors).
 
 **Traffic sources:** every visit so far arrived without a `Referer` header, so all are counted as `direct`. Our source
 tracking itself works: on staging, visits from `law.yale.edu` and `som.yale.edu` are recorded correctly.
