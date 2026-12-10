@@ -51,6 +51,23 @@ class ShortLocationTests(SimpleTestCase):
         self.check("DL, IN / Delhi, IN", "Delhi")
         self.check("CA, US / TX, US / Remote (US)", "CA + 1 more · Remote")  # nothing else to show
 
+    def test_short_codes_that_are_places_still_count(self):
+        self.check("SG / San Francisco, CA, US / Remote", "San Francisco + 1 more · Remote")
+        self.check("SF / NYC", "New York + 1 more")
+        self.check("US / Canada", "Canada + 1 more")
+
+    def test_hyphenated_city_names_do_not_crash(self):
+        for location in ["New-York", "Washington-DC", "San-Francisco, CA", "Los-Angeles / Remote"]:
+            self.assertTrue(short_location(location), location)
+        self.check("New-York", "New-York")
+
+    def test_template_filter_shows_the_text_as_written_if_anything_goes_wrong(self):
+        from unittest.mock import patch
+
+        from core.templatetags.prospect import short_location as location_filter
+        with patch("core.templatetags.prospect._short_location", side_effect=ValueError):
+            self.assertEqual(location_filter("Odd place"), "Odd place")
+
     def test_first_city_is_the_one_written_first(self):
         self.check("Paris, France; Berlin, Germany; London, UK", "Paris + 2 more")
         self.check("Tel Aviv, Israel / New York, NY", "Tel Aviv + 1 more")

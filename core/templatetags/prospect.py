@@ -29,8 +29,12 @@ ICONS = {
 
 @register.filter
 def short_location(location):
-    """A job's location, short and clean for lists: "San Francisco + 2 more · Remote" (issue #149, jobs/locations.py)."""
-    return _short_location(location)
+    """A job's location, short and clean for lists: "San Francisco + 2 more · Remote" (issue #149, jobs/locations.py).
+    Display only, so an unexpected location can never break a page: it is then shown as written."""
+    try:
+        return _short_location(location)
+    except Exception:
+        return location or ""
 
 
 @register.filter

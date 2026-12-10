@@ -132,23 +132,33 @@ _LIST_SEPARATOR = re.compile(r"[;/|]|\s+or\s+", re.IGNORECASE)
 
 
 def _places_in_reading_order(text):
-    """([place labels except Remote], is it remote?), in reading order. Bare codes like "CA" or "DL" (a state, not a
-    city) are left out when the text names a real place, and kept last otherwise: "CA, US / San Francisco, CA, US"
-    leads with San Francisco and counts no extra place, "CA, US / TX, US" stays "CA + 1 more"."""
+    """([place labels except Remote], is it remote?), in reading order.
+
+    A bare code written as "state, country" ("CA, US", "DL, IN") is a region, not a city: it is left out when the text
+    names another place ("CA, US / San Francisco, CA, US" -> San Francisco; "DL, IN / Delhi, IN" -> Delhi). Other bare
+    codes ("SG", "SF", "NYC") still count but go after the spelled-out places, so the label leads with a readable name.
+    """
     places = places_in(text)
     lowered = text.lower()
     patterns = {key: pattern for key, _, pattern in _PATTERNS}
 
     def position(key, label):
-        if key in patterns:
-            return patterns[key].search(text).start()
+        match = patterns[key].search(text) if key in patterns else None  # "New-York" gets a known key, no match
+        if match:
+            return match.start()
         found = lowered.find(label.lower())
         return found if found >= 0 else len(text)
 
-    ordered = sorted((item for item in places.items() if item[0] != REMOTE[0]), key=lambda item: position(*item))
-    named = [label for key, label in ordered if key in patterns or not re.fullmatch(r"[A-Z]{2,3}", label)]
-    cities = named or [label for _, label in ordered]
-    return cities, REMOTE[0] in places
+    def is_code(label):
+        return bool(re.fullmatch(r"[A-Z]{2,3}", label))
+
+    def is_region(label):  # "CA, US": a code at the start of a piece, followed by a comma
+        return is_code(label) and bool(re.search(rf"(?:^|[;/|])\s*{label}\s*,", text))
+
+    others = [(key, label) for key, label in places.items() if key != REMOTE[0]]
+    kept = [item for item in others if not is_region(item[1])] or others
+    kept.sort(key=lambda item: (is_code(item[1]), position(*item)))
+    return [label for _, label in kept], REMOTE[0] in places
 
 
 def short_location(location):
