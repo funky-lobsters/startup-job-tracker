@@ -46,8 +46,14 @@ class ShortLocationTests(SimpleTestCase):
         self.check("Munich, Germany or Bordeaux, France", "Munich + 1 more")
         self.check(LONG, "San Francisco + 6 more · Remote")
 
-    def test_known_city_comes_before_a_bare_state_code(self):
-        self.check("CA, US / Oakland, CA, US / San Francisco, CA, US / Remote (US)", "San Francisco + 2 more · Remote")
+    def test_bare_state_codes_are_not_counted_as_places(self):
+        self.check("CA, US / Oakland, CA, US / San Francisco, CA, US / Remote (US)", "Oakland + 1 more · Remote")
+        self.check("DL, IN / Delhi, IN", "Delhi")
+        self.check("CA, US / TX, US / Remote (US)", "CA + 1 more · Remote")  # nothing else to show
+
+    def test_first_city_is_the_one_written_first(self):
+        self.check("Paris, France; Berlin, Germany; London, UK", "Paris + 2 more")
+        self.check("Tel Aviv, Israel / New York, NY", "Tel Aviv + 1 more")
 
     def test_long_single_place_uses_its_short_name(self):
         self.check("San Francisco Bay Area, California, United States", "San Francisco")

@@ -132,20 +132,22 @@ _LIST_SEPARATOR = re.compile(r"[;/|]|\s+or\s+", re.IGNORECASE)
 
 
 def _places_in_reading_order(text):
-    """([place labels except Remote], is it remote?). Known cities first, then the others, each in reading order,
-    so "CA, US / San Francisco, CA, US" leads with San Francisco rather than the state code."""
+    """([place labels except Remote], is it remote?), in reading order. Bare codes like "CA" or "DL" (a state, not a
+    city) are left out when the text names a real place, and kept last otherwise: "CA, US / San Francisco, CA, US"
+    leads with San Francisco and counts no extra place, "CA, US / TX, US" stays "CA + 1 more"."""
     places = places_in(text)
     lowered = text.lower()
     patterns = {key: pattern for key, _, pattern in _PATTERNS}
 
-    def order(item):
-        key, label = item
+    def position(key, label):
         if key in patterns:
-            return (0, patterns[key].search(text).start())
+            return patterns[key].search(text).start()
         found = lowered.find(label.lower())
-        return (1, found if found >= 0 else len(text))
+        return found if found >= 0 else len(text)
 
-    cities = [label for key, label in sorted(places.items(), key=order) if key != REMOTE[0]]
+    ordered = sorted((item for item in places.items() if item[0] != REMOTE[0]), key=lambda item: position(*item))
+    named = [label for key, label in ordered if key in patterns or not re.fullmatch(r"[A-Z]{2,3}", label)]
+    cities = named or [label for _, label in ordered]
     return cities, REMOTE[0] in places
 
 
