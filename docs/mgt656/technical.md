@@ -86,7 +86,7 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 
   | Where | Before | After |
   |---|---|---|
-  | Staging (Render free plan + Neon), Dec 7, 6 warm requests | 1.09–1.31 s, 540 KB HTML (22 KB compressed) | _measure after merge with the same command_ |
+  | Staging (Render free plan + Neon), Dec 7, 6 warm requests | 1.09–1.31 s, 540 KB HTML (22 KB compressed) | 0.19–0.75 s, 70 KB HTML (Dec 10, 6 warm requests; production 0.19–0.28 s) |
   | Laptop, scratch SQLite copy with 330 jobs, median of 15 | 44 ms, 568 KB HTML | 7.5 ms, 64 KB HTML |
 
   Command used on staging (read-only):
