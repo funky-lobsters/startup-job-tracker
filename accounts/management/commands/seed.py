@@ -1,4 +1,4 @@
-"""`python manage.py seed`: create the grader accounts, demo data, and the real startup jobs.
+"""`python manage.py seed`: create the grader accounts and load the real startup jobs.
 
 Idempotent: safe to run any number of times. It never duplicates accounts; it just makes sure
 each grader account exists with the right password and permissions.
@@ -11,7 +11,10 @@ Passwords come from environment variables (never from the repo):
 If a password is missing, that account is skipped with a warning (the command still succeeds,
 so a missing variable never stops the app from starting on Render).
 
-Real jobs (issue #67): after the accounts and demo data, it loads the real startups in jobs/data/startups.csv and
+Demo data (issue #90): the 10 fake demo companies in jobs/demo_data.py are only added when SEED_DEMO_DATA=true
+(a laptop with no internet). Staging and production show real startups only.
+
+Real jobs (issue #67): after the accounts, it loads the real startups in jobs/data/startups.csv and
 runs `import_jobs` for them. Render runs seed on every start, so staging and production pick up new and closed jobs by
 themselves. A problem with the import is only a warning; it never stops seed or the site. Turn it off with
 `--skip-real-jobs` or SEED_IMPORTS_REAL_JOBS=false. It is always off in tests (no network).
@@ -46,7 +49,7 @@ GRADER_ACCOUNTS = [
 
 
 class Command(BaseCommand):
-    help = "Create or update the grader accounts, demo data and real startup jobs. Safe to run repeatedly."
+    help = "Create or update the grader accounts and real startup jobs (demo data only if SEED_DEMO_DATA). Safe to rerun."
 
     def add_arguments(self, parser):
         parser.add_argument("--skip-real-jobs", action="store_true",
@@ -61,7 +64,7 @@ class Command(BaseCommand):
     def import_real_jobs(self):
         """Load the real startups and import their open jobs (issue #67).
 
-        Runs after the accounts and demo data are saved, outside their transaction, so a problem here can never undo
+        Runs after the accounts (and any demo data) are saved, outside their transaction, so a problem here can never undo
         them. Any problem (network down, a job board failing, a bad file) is only a warning: seed runs every time the
         app starts on Render, and the site must start anyway.
         """
@@ -107,6 +110,7 @@ class Command(BaseCommand):
             user.save()
             self.stdout.write(f"{'Created' if created else 'Checked'} {label} account: {email}")
 
-        # Demo data: fake companies and jobs for the /jobs/ page (never duplicated on re-runs).
-        companies_created, jobs_created = load_demo_jobs()
-        self.stdout.write(f"Demo data: {companies_created} companies and {jobs_created} jobs added.")
+        # Demo data: fake companies and jobs, only when turned on (issue #90). Never duplicated on re-runs.
+        if settings.SEED_DEMO_DATA:
+            companies_created, jobs_created = load_demo_jobs()
+            self.stdout.write(f"Demo data: {companies_created} companies and {jobs_created} jobs added.")

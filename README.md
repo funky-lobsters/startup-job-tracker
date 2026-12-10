@@ -171,6 +171,9 @@ Creates or updates `admin@example.com` and `member@example.com` with the passwor
 `GRADER_ADMIN_PASSWORD` / `GRADER_MEMBER_PASSWORD` (from `.env` locally, Render settings on staging and production).
 Safe to run any number of times. Render runs it automatically on every start.
 
+It no longer adds the 10 fake demo companies (issue #90): staging and production show real startups only. On a laptop
+with no internet, set `SEED_DEMO_DATA=true` in `.env` and run `seed` to get them back.
+
 ## Locked out of logging in (wrong-password limit)
 
 To slow down password guessing, after **5 wrong passwords for one email within 15 minutes**, the log in page says
@@ -232,7 +235,7 @@ python manage.py import_jobs                                # pull their open jo
   and other business roles); engineering, design and research roles are skipped. `--all-roles` imports everything.
 - **Keeping it current:** run it again any time. Jobs are matched by their posting link, so nothing is duplicated;
   jobs the company has taken down are marked **closed** and disappear from the site (a saved one shows
-  "No longer listed" in the tracker). Jobs added by hand or by the demo seed are never closed.
+  "No longer listed" in the tracker). Jobs added by hand (or demo jobs, see `SEED_DEMO_DATA`) are never closed.
 - **Safe:** if one company's board can't be read, the rest still import and that company's jobs are left alone.
   `--dry-run` shows what would change without saving; `--company "Ramp"` imports one company.
 - **Staging / production:** you don't need to run it there by hand. `seed` runs on every start on Render and also

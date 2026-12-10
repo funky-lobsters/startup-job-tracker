@@ -261,8 +261,11 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "Prospect <no-reply
 SEED_IMPORTS_REAL_JOBS = env_bool("SEED_IMPORTS_REAL_JOBS", default=True) and not TESTING
 # Total time limit, in seconds, for that import plus the logo colours while the app starts (issue #69): a slow job
 # board can never keep a sleeping site from waking up. Companies left over get their turn on the next start or in the
-# daily "Refresh startups" GitHub Action. 0 skips all network work at start-up (the accounts and demo data still load).
+# daily "Refresh startups" GitHub Action. 0 skips all network work at start-up (the grader accounts still load).
 SEED_IMPORT_SECONDS = env_seconds("SEED_IMPORT_SECONDS", default=30)
+# The 10 fake demo companies (jobs/demo_data.py) are only for a laptop with no internet: off unless SEED_DEMO_DATA=true.
+# Staging and production show real startups only (issue #90; migration jobs/0011 removed the ones already there).
+SEED_DEMO_DATA = env_bool("SEED_DEMO_DATA", default=False)
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 if TESTING:
