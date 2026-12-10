@@ -12,7 +12,7 @@ on production before the A/B run.
 
 ## What shipped
 
-28 pull requests merged, 24 issues closed.
+29 pull requests merged, 25 issues closed.
 
 - **A startup scout instead of a hand-made list** ([#108](https://github.com/funky-lobsters/startup-job-tracker/issues/108); PRs [#143](https://github.com/funky-lobsters/startup-job-tracker/pull/143), [#148](https://github.com/funky-lobsters/startup-job-tracker/pull/148)). Every morning a GitHub Action reads YC's directory of
   hiring startups and asks the AI (with web search) for startups that just raised a pre-seed, seed or Series A round.
@@ -27,16 +27,17 @@ on production before the A/B run.
   Finance, Growth / Marketing and Sales / BD ([#95](https://github.com/funky-lobsters/startup-job-tracker/issues/95), PR [#152](https://github.com/funky-lobsters/startup-job-tracker/pull/152)); an Industry filter and the mood-board design on
   every page ([#109](https://github.com/funky-lobsters/startup-job-tracker/issues/109), PR [#110](https://github.com/funky-lobsters/startup-job-tracker/pull/110); [#92](https://github.com/funky-lobsters/startup-job-tracker/issues/92), PRs [#156](https://github.com/funky-lobsters/startup-job-tracker/pull/156), [#157](https://github.com/funky-lobsters/startup-job-tracker/pull/157)).
 - **Bugs found in our Dec 6 click-through, fixed:** Save keeps your place ([#116](https://github.com/funky-lobsters/startup-job-tracker/issues/116), PR [#126](https://github.com/funky-lobsters/startup-job-tracker/pull/126)), the
-  Location filter groups every spelling of a city ([#117](https://github.com/funky-lobsters/startup-job-tracker/issues/117), PR [#127](https://github.com/funky-lobsters/startup-job-tracker/pull/127)), "All jobs" keeps your filters ([#130](https://github.com/funky-lobsters/startup-job-tracker/issues/130), PR [#145](https://github.com/funky-lobsters/startup-job-tracker/pull/145)),
+  Location filter groups every spelling of a city and skips words that aren't places ([#117](https://github.com/funky-lobsters/startup-job-tracker/issues/117), [#132](https://github.com/funky-lobsters/startup-job-tracker/issues/132); PRs [#127](https://github.com/funky-lobsters/startup-job-tracker/pull/127), [#135](https://github.com/funky-lobsters/startup-job-tracker/pull/135)), "All jobs" keeps your filters ([#130](https://github.com/funky-lobsters/startup-job-tracker/issues/130), PR [#145](https://github.com/funky-lobsters/startup-job-tracker/pull/145)),
   logged-out pages explain themselves ([#129](https://github.com/funky-lobsters/startup-job-tracker/issues/129), PR [#146](https://github.com/funky-lobsters/startup-job-tracker/pull/146)), Saved jobs is easy to find ([#139](https://github.com/funky-lobsters/startup-job-tracker/issues/139), [#158](https://github.com/funky-lobsters/startup-job-tracker/issues/158); PRs [#141](https://github.com/funky-lobsters/startup-job-tracker/pull/141), [#159](https://github.com/funky-lobsters/startup-job-tracker/pull/159)),
   and small visual fixes ([#96](https://github.com/funky-lobsters/startup-job-tracker/issues/96), [#97](https://github.com/funky-lobsters/startup-job-tracker/issues/97), [#128](https://github.com/funky-lobsters/startup-job-tracker/issues/128); PRs [#153](https://github.com/funky-lobsters/startup-job-tracker/pull/153), [#122](https://github.com/funky-lobsters/startup-job-tracker/pull/122), [#144](https://github.com/funky-lobsters/startup-job-tracker/pull/144)).
 - **Accounts and reliability:** forgot password by email ([#118](https://github.com/funky-lobsters/startup-job-tracker/issues/118), PR [#124](https://github.com/funky-lobsters/startup-job-tracker/pull/124)), a limit on wrong-password attempts plus
   HSTS ([#120](https://github.com/funky-lobsters/startup-job-tracker/issues/120), PR [#123](https://github.com/funky-lobsters/startup-job-tracker/pull/123)), custom 404 / 500 pages ([#119](https://github.com/funky-lobsters/startup-job-tracker/issues/119), PR [#121](https://github.com/funky-lobsters/startup-job-tracker/pull/121)), and a 30-second limit on the job import when the site
   wakes up ([#69](https://github.com/funky-lobsters/startup-job-tracker/issues/69), PR [#150](https://github.com/funky-lobsters/startup-job-tracker/pull/150)).
-- **Technical challenge:** items 6 (measured performance), 7 (the scout: AI web search and outside data on a schedule)
-  and 8 (browser tests and accessibility checks in CI) in [`technical.md`](../technical.md).
+- **Technical challenge:** items 6 (measured performance) and 7 (the scout: AI web search and outside data on a schedule)
+  in [`technical.md`](../technical.md).
 
-Production runs the same build as staging (`efc2776`, promoted on Dec 8; check `commit` on [`/health/`](https://funky-lobsters.onrender.com/health/)).
+Production gets the final build of `main` (this report included) before Kyle's A/B window and then stays on it;
+`commit` on [`/health/`](https://funky-lobsters.onrender.com/health/) shows which build is live.
 
 ## What works on staging now
 
@@ -70,10 +71,10 @@ traffic source (`sources`) and by day (`days`, the day of each visitor's first v
 | Dec 7 | 38 / 46 (83%) | 8 / 54 (15%) |
 | Dec 8 | 38 / 48 (79%) | 0 / 52 (0%) |
 | Dec 9 | 44 / 48 (92%) | 6 / 52 (12%) |
-| Dec 10 | 34 / 42 (81%) | 4 / 36 (11%) |
-| **Total** | **246 / 297 (83%)** | **29 / 281 (10%)** |
+| Dec 10 | 34 / 42 (81%) | 4 / 39 (10%) |
+| **Total** | **246 / 297 (83%)** | **29 / 284 (10%)** |
 
-`preferred` is **kudos**, by a wide and steady margin every day. The 50/50 assignment holds (297 vs 281 visitors).
+`preferred` is **kudos**, by a wide and steady margin every day. The 50/50 assignment holds (297 vs 284 visitors).
 
 **Traffic sources:** every visit so far arrived without a `Referer` header, so all are counted as `direct`. Our source
 tracking itself works: on staging, visits from `law.yale.edu` and `som.yale.edu` are recorded correctly.
