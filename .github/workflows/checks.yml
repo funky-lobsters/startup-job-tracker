@@ -1,6 +1,8 @@
 # GitHub runs these checks automatically on every pull request and every push to main (#42).
 # - "tests": runs our Django tests (they use a throwaway SQLite database and never call the real AI).
 # - "secrets": runs Gitleaks, which looks for API keys or passwords committed by mistake.
+# - "e2e": a real browser (Chromium, via Playwright) clicks through the site at phone and laptop size, and axe-core
+#   checks accessibility (#125). See e2e/e2e_flows.py.
 # A red X on a pull request means one of them failed; click "Details" next to it to see why.
 name: Checks
 
@@ -24,6 +26,20 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Run Django tests
         run: python manage.py test
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-e2e.txt
+      - name: Install the Chromium browser
+        run: python -m playwright install --with-deps chromium
+      - name: Run end-to-end browser tests
+        run: python manage.py test e2e --pattern="e2e_*.py"
 
   secrets:
     runs-on: ubuntu-latest

@@ -1,0 +1,3 @@
+# Only for the end-to-end browser tests (e2e/, issue #125). The site itself does not need these.
+playwright==1.48.0
+axe-playwright-python==0.1.4
