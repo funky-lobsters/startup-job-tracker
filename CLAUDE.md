@@ -144,7 +144,7 @@ mostly just talks to the agent.
 - **PR description says what the agent produced vs. what the team changed or rejected** (the PR template has these sections; fill them in).
 - **No secrets in git.** Config and secrets come from environment variables. Only `.env.example` (with fake values) is committed. Never print real secrets in chat or logs.
 - **Mock OpenRouter and every external service in tests.** Tests must never call the real LLM, real APIs or send real email.
-- **Keep the seed command idempotent:** running it twice must not create duplicates or fail. It creates the grader accounts and demo data.
+- **Keep the seed command idempotent:** running it twice must not create duplicates or fail. It creates the grader accounts (and the fake demo companies only if `SEED_DEMO_DATA=true`, issue #90).
 - Schema changes go through Django migrations (`python manage.py makemigrations`), committed with the code.
 - Call the LLM (OpenRouter) only from the server, never from browser JavaScript.
 - Keep the UI usable on phones and desktops (Pico CSS is already loaded in `templates/base.html`).

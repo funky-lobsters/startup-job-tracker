@@ -8,7 +8,8 @@ Now: every open job from a real company is scored with the same plain-code point
 (jobs/matching.py: role, industry, stage, location, keywords from the student's chips). The best matches go first;
 if fewer than the cap match, the list is filled up with the newest other jobs. The AI then picks from that list.
 
-Fake demo companies are only left out here; they stay in the database (removing them is issue #90, for the team).
+Fake demo companies are left out here too, in case a laptop loads them (SEED_DEMO_DATA=true); issue #90 removed them
+from staging and production.
 """
 
 from django.db.models import Q

@@ -1,3 +1,4 @@
+import importlib
 import os
 from datetime import date
 from io import StringIO
@@ -5,7 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Company, Job
@@ -353,8 +354,20 @@ class CompanyPageTests(TestCase):
 
 
 class DemoJobsSeedTests(TestCase):
-    @patch.dict(os.environ, {"GRADER_ADMIN_PASSWORD": "admin-test-pass-123", "GRADER_MEMBER_PASSWORD": "member-pass-456"})
-    def test_seed_adds_demo_companies_and_jobs_without_duplicates(self):
+    """Issue #90: the fake demo companies are no longer loaded on staging and production, only when asked for."""
+
+    ENV = {"GRADER_ADMIN_PASSWORD": "admin-test-pass-123", "GRADER_MEMBER_PASSWORD": "member-pass-456"}
+
+    @patch.dict(os.environ, ENV)
+    def test_seed_adds_no_demo_companies_by_default(self):
+        for _ in range(2):
+            call_command("seed", stdout=StringIO(), stderr=StringIO())
+        self.assertEqual(Company.objects.count(), 0)
+        self.assertEqual(Job.objects.count(), 0)
+
+    @override_settings(SEED_DEMO_DATA=True)
+    @patch.dict(os.environ, ENV)
+    def test_seed_adds_demo_companies_and_jobs_without_duplicates_when_turned_on(self):
         for _ in range(3):
             call_command("seed", stdout=StringIO(), stderr=StringIO())
         self.assertEqual(Company.objects.count(), 10)
@@ -362,10 +375,52 @@ class DemoJobsSeedTests(TestCase):
         self.assertTrue(all(job.apply_url.startswith("https://") and ".example.com/" in job.apply_url
                             for job in Job.objects.all()))
 
+    @override_settings(SEED_DEMO_DATA=True)
     @patch.dict(os.environ, {}, clear=True)
-    def test_demo_jobs_load_even_without_grader_passwords(self):
+    def test_demo_jobs_load_even_without_grader_passwords_when_turned_on(self):
         call_command("seed", stdout=StringIO(), stderr=StringIO())
         self.assertEqual(Job.objects.count(), 20)
+
+
+class RemoveDemoCompaniesMigrationTests(TestCase):
+    """Issue #90: the data migration deletes the 10 fake companies already in a database, and nothing else."""
+
+    def run_removal(self):
+        from django.apps import apps
+        migration = importlib.import_module("jobs.migrations.0011_remove_demo_companies")
+        migration.remove_demo_companies(apps, None)
+
+    def test_removes_demo_companies_their_jobs_saved_jobs_and_picks_but_keeps_real_ones(self):
+        from jobs.demo_data import load_demo_jobs
+        from recommendations.models import RecommendationSet, SavedRecommendation
+        from tracker.models import SavedJob
+
+        load_demo_jobs()
+        real = Company.objects.create(name="Ramp", website="https://ramp.com")
+        real_job = Job.objects.create(company=real, title="Strategy Associate", posted_date=date(2026, 12, 1),
+                                      apply_url="https://jobs.ashbyhq.com/ramp/1")
+        user = User.objects.create_user(email="saver@example.com", password=PASSWORD)
+        demo_job = Job.objects.get(title="Founding Product Manager")
+        SavedJob.objects.create(user=user, job=demo_job)
+        SavedJob.objects.create(user=user, job=real_job)
+        picks = RecommendationSet.objects.create(user=user)
+        SavedRecommendation.objects.create(recommendation_set=picks, job=demo_job, reason="Fits", rank=1)
+        SavedRecommendation.objects.create(recommendation_set=picks, job=real_job, reason="Fits", rank=2)
+
+        self.run_removal()
+        self.run_removal()  # running it again changes nothing
+
+        self.assertFalse(Company.objects.filter(website__contains=".example.com").exists())
+        self.assertEqual(set(Company.objects.values_list("name", flat=True)), {"Ramp"})
+        self.assertEqual(list(Job.objects.all()), [real_job])
+        self.assertEqual([s.job for s in SavedJob.objects.all()], [real_job])
+        self.assertEqual([r.job for r in SavedRecommendation.objects.all()], [real_job])
+
+    def test_keeps_a_company_with_a_demo_name_but_a_real_website(self):
+        # Only the made-up example.com website marks a company as fake, so a real namesake keeps its jobs.
+        Company.objects.create(name="Kestrel Mobility", website="https://kestrel.com")
+        self.run_removal()
+        self.assertTrue(Company.objects.filter(name="Kestrel Mobility").exists())
 
 
 class FilterHeadingTests(TestCase):
