@@ -57,6 +57,25 @@ class ThemeAndNavigationTests(TestCase):
         for token in ["#0B0D10", "#00356B", "#F4F6F9", "Inter Tight"]:
             self.assertIn(token, css)
 
+    def test_site_icon_is_linked_and_served(self):
+        # #96: a Prospect "P" in browser tabs and bookmarks, on every page built on base.html (Home included).
+        from django.contrib.staticfiles import finders
+
+        for url in [reverse("home"), reverse("jobs:list"), reverse("login")]:
+            html = self.client.get(url).content.decode()
+            self.assertIn('<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">', html, url)
+            self.assertIn('<link rel="icon" href="/static/img/favicon-32.png" type="image/png" sizes="32x32">', html, url)
+        with open(finders.find("img/favicon.svg")) as f:
+            self.assertIn("<svg", f.read())
+        with open(finders.find("img/favicon-32.png"), "rb") as f:
+            self.assertEqual(f.read(24)[16:24], (32).to_bytes(4, "big") * 2)  # PNG header: 32 x 32 pixels
+        response = self.client.get("/static/img/favicon.svg")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/svg+xml")
+        b"".join(response.streaming_content)  # read it to the end so the file is closed
+        # Old-style /favicon.ico requests (bots, some browsers) go to the PNG instead of a 404.
+        self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/favicon-32.png", fetch_redirect_response=False)
+
     def test_menu_has_five_items_in_sidebar_and_tab_bar(self):
         self.client.force_login(self.user)
         html = self.client.get(reverse("jobs:list")).content.decode()
@@ -95,6 +114,28 @@ class ThemeAndNavigationTests(TestCase):
         self.assertIn(f'href="{reverse("login")}"', layout)
         self.assertIn(f'href="{reverse("signup")}"', layout)
         self.assertNotIn(f'action="{reverse("logout")}"', layout)
+
+    def test_home_menu_matches_the_other_pages_menu(self):
+        """Issue #128: Home's floating menu has the same items, in the same order, as every other page's menu."""
+        from core.context_processors import NAV_ITEMS
+
+        def links(html, nav_start):
+            nav = html.split(nav_start, 1)[1].split("</nav>", 1)[0]
+            return [(href, re.sub(r"<[^>]+>.*", "", text, flags=re.S).strip())
+                    for href, text in re.findall(r'<a[^>]* href="([^"]+)"[^>]*>(?:<svg.*?</svg>)?(.*?)</a>', nav, re.S)]
+
+        expected = [(reverse(url_name), label) for _, label, url_name in NAV_ITEMS]
+        for logged_in in [False, True]:
+            with self.subTest(logged_in=logged_in):
+                if logged_in:
+                    self.client.force_login(self.user)
+                home = self.client.get(reverse("home")).content.decode()
+                other = self.client.get(reverse("jobs:list")).content.decode()
+                self.assertEqual(links(other, '<nav class="side-nav"'), expected)
+                # On Home the wordmark is the Home link, then the rest of the list.
+                wordmark = re.search(r'<header class="float-nav">\s*<a class="wordmark" href="([^"]+)"', home)
+                self.assertEqual(wordmark.group(1), reverse("home"))
+                self.assertEqual(links(home, '<nav class="float-links"'), expected[1:])
 
     def test_log_out_button_works(self):
         self.client.force_login(self.user)
@@ -237,6 +278,35 @@ class HomeNewestJobsTests(TestCase):
             self.assertIn(f'href="{reverse("jobs:list")}?role={value}"', html)
         self.assertNotIn("?role=other", html)
 
+    def test_role_chips_are_separate_pills_that_open_jobs_filtered_by_role(self):
+        # #96: Pico draws any role="group" as one stretched bar with square inner corners; our CSS undoes that.
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("css/prospect.css")) as f:
+            css = f.read()
+        self.assertIn('.role-chips[role="group"] > .chip { flex: none; margin: 0; border-radius: 999px; }', css)
+        html = self.client.get(reverse("home")).content.decode()
+        links = re.findall(r'<a class="chip" href="([^"]+)">([^<]+)</a>', html)
+        expected = [str(label) for value, label in Job.RoleType.choices if value != Job.RoleType.OTHER]
+        self.assertEqual([label for _, label in links], expected)
+        for href, label in links:
+            value = href.split("role=")[1]
+            jobs_page = self.client.get(href).content.decode()  # the Jobs list, with that role's chip switched on
+            self.assertIn(f'name="role" value="{value}" checked>{label}', jobs_page, href)
+
+    def test_latest_job_cards_paint_a_missing_logo_in_the_house_colour_on_phones(self):
+        # #96 review: on phones the card's top shrinks to a 44px square (its tile is see-through), so the square itself
+        # takes the letter colour when there's no logo, as the tiles do everywhere else.
+        from django.contrib.staticfiles import finders
+
+        self.make_jobs(1)
+        html = self.client.get(reverse("home")).content.decode()
+        colour = self.company.initial_tint  # no house colour: a light colour from the name
+        self.assertIn(f'class="job-card-top tinted" style="--tint: #F4F6F9; --initial-tint: {colour}"', html)
+        with open(finders.find("css/prospect.css")) as f:
+            css = f.read()
+        self.assertIn(".job-card-top.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }", css)
+
     def test_hiring_now_ticker_lists_companies_with_open_job_counts(self):
         busy = Company.objects.create(name="Busy Co", brand_tint="#E6EFFC")
         self.make_jobs(3, company=busy)
@@ -249,7 +319,7 @@ class HomeNewestJobsTests(TestCase):
         self.assertNotIn("No Jobs Co", html)
         self.assertLess(html.index("Busy Co"), html.index("Lanternfish Labs"))  # most open jobs first
         self.assertIn(f'href="{reverse("jobs:company_detail", args=[busy.pk])}"', html)
-        self.assertIn('style="--tint: #E6EFFC"', html)
+        self.assertIn('style="--tint: #E6EFFC; --initial-tint: #E6EFFC"', html)
         self.assertIn('aria-hidden="true"', html)  # the repeated copy for the loop is hidden from screen readers
 
     def test_golden_gate_photo_is_self_hosted_and_credited(self):
@@ -278,12 +348,13 @@ class HomeNewestJobsTests(TestCase):
         self.make_jobs(5)
         self.client.force_login(self.user)
         # session, user, saved jobs, open job count, ticker companies, and 3 for "Latest jobs" (issue #97:
-        # companies' newest dates, same-day tie-break, the chosen jobs with their companies)
-        with self.assertNumQueries(8):
+        # companies' newest dates, same-day tie-break, the chosen jobs with their companies), and their search profile
+        # for the "tell us what you're looking for" banner (issue #131: one query, never more)
+        with self.assertNumQueries(9):
             self.client.get(reverse("home"))
         self.make_jobs(20, company=Company.objects.create(name="More Co"))
         self.make_company_jobs(10)  # many companies: still no query per company (issue #97)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(reverse("home"))
 
 
@@ -429,3 +500,123 @@ class ErrorPageTests(TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertContains(response, "Something went wrong", status_code=500)
         self.assertNotContains(response, "Broken on purpose", status_code=500)  # never show error details
+
+
+class PagePhotoTests(TestCase):
+    """Every page opens with a photo header like Jobs (issue #92); Home and the A/B test page keep their own layouts."""
+
+    NEW_YORK = ("/static/img/jobs-new-york.webp", "/static/img/jobs-new-york-1200.webp",
+                'alt="New York City skyline at golden hour"', 'href="https://unsplash.com/@mikechv"')
+    GOLDEN_GATE = ("/static/img/home-golden-gate.webp", "/static/img/home-golden-gate-1200.webp",
+                   'alt="Golden Gate Bridge and the San Francisco Bay"', 'href="https://unsplash.com/@mvdheuvel"')
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(email="photo@example.com", password="s3cure-pass-123")
+        self.company = Company.objects.create(name="Lanternfish Labs", stage=Company.Stage.SEED)
+        self.job = Job.objects.create(company=self.company, title="Chief of Staff", location="New York, NY",
+                                      role_type=Job.RoleType.STRATEGY, posted_date=date(2026, 11, 10),
+                                      apply_url="https://lanternfish-labs.example.com/careers/cos")
+
+    def assert_photo_header(self, url, photo, logged_in=False):
+        if logged_in:
+            self.client.force_login(self.user)
+        response = self.client.get(url)
+        self.client.logout()
+        self.assertEqual(response.status_code, 200, url)
+        html = response.content.decode()
+        self.assertEqual(html.count('class="page-photo"'), 1, url)
+        self.assertIn('<source media="(max-width: 640px)"', html)  # phones get the 1200px copy
+        self.assertIn('decoding="async"', html)
+        for snippet in photo:  # both files, the alt text and the photographer's credit link
+            self.assertIn(snippet, html, url)
+        self.assertIn('class="photo-credit"', html)
+        self.assertIn("on <a href=\"https://unsplash.com/photos/", html)
+        self.assertNotIn("images.unsplash.com", html)  # self-hosted, never hot-linked
+        # The photo comes first, then the white sheet with the page and, at its end, the credit.
+        self.assertLess(html.index('class="page-photo"'), html.index('class="sheet'))
+        self.assertLess(html.index('<main id="content"'), html.index('class="page-photo"'))
+        return html
+
+    def test_logged_in_pages(self):
+        for url in [reverse("recommendations:list"), reverse("tracker:list"), reverse("profiles:edit")]:
+            with self.subTest(url=url):
+                html = self.assert_photo_header(url, self.NEW_YORK, logged_in=True)
+                self.assertIn('class="sheet photo-sheet"', html)
+
+    def test_public_pages_logged_out(self):
+        pages = [
+            (reverse("recommendations:list"), self.NEW_YORK),  # the logged-out explainer
+            (reverse("tracker:list"), self.NEW_YORK),
+            (reverse("jobs:company_list"), self.NEW_YORK),
+            (reverse("jobs:company_detail", args=[self.company.pk]), self.NEW_YORK),
+            (reverse("jobs:detail", args=[self.job.pk]), self.NEW_YORK),
+            (reverse("login"), self.NEW_YORK),
+            (reverse("signup"), self.NEW_YORK),
+            (reverse("password_reset"), self.NEW_YORK),
+            (reverse("password_reset_done"), self.NEW_YORK),
+            (reverse("password_reset_confirm", args=["bad", "link"]), self.NEW_YORK),
+            (reverse("password_reset_complete"), self.NEW_YORK),
+        ]
+        for url, photo in pages:
+            with self.subTest(url=url):
+                html = self.assert_photo_header(url, photo)
+                self.assertIn('class="sheet photo-sheet"', html)
+
+    def test_job_and_company_header_sit_in_the_white_sheet(self):
+        for url in [reverse("jobs:detail", args=[self.job.pk]), reverse("jobs:company_detail", args=[self.company.pk])]:
+            with self.subTest(url=url):
+                html = self.assert_photo_header(url, self.NEW_YORK)
+                self.assertLess(html.index('class="sheet photo-sheet"'), html.index('class="profile-head'))
+
+    def test_jobs_page_keeps_its_new_york_photo(self):
+        html = self.assert_photo_header(reverse("jobs:list"), self.NEW_YORK)
+        self.assertIn('class="sheet list-sheet"', html)
+        self.assertIn("Mike Chavarri", html)
+
+    def test_profile_logged_out_still_goes_to_log_in(self):
+        response = self.client.get(reverse("profiles:edit"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_ab_test_page_has_no_photo(self):
+        html = self.client.get(reverse("ab_page")).content.decode()
+        self.assertNotIn("page-photo", html)
+        self.assertNotIn("photo-credit", html)
+        self.assertNotIn("/static/img/", html)
+
+    def test_home_keeps_its_own_hero(self):
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertNotIn('class="page-photo"', html)
+        self.assertIn('class="home-photo"', html)
+
+    @override_settings(DEBUG=False)
+    def test_404_has_no_photo_even_for_a_missing_job(self):
+        response = self.client.get(reverse("jobs:detail", args=[999999]))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "page-photo", status_code=404)
+
+    def test_every_photo_is_complete_and_self_hosted(self):
+        from django.conf import settings
+
+        from core.photos import PAGE_PHOTOS, PHOTOS
+
+        for key, photo in PHOTOS.items():
+            with self.subTest(photo=key):
+                for name in ("file", "file_small"):
+                    self.assertTrue(photo[name].endswith(".webp"))
+                    self.assertTrue((settings.BASE_DIR / "static" / photo[name]).is_file(), photo[name])
+                self.assertTrue(photo["alt"] and photo["title"] and photo["credit_name"])
+                self.assertTrue(photo["credit_url"].startswith("https://unsplash.com/@"))
+                self.assertTrue(photo["photo_url"].startswith("https://unsplash.com/photos/"))
+        self.assertTrue(set(PAGE_PHOTOS.values()) <= set(PHOTOS))
+        self.assertNotIn("home", PAGE_PHOTOS)  # home has its own hero
+        self.assertNotIn("golden-gate", set(PAGE_PHOTOS.values()))  # the Golden Gate is Home's alone
+        self.assertNotIn("ab_page", PAGE_PHOTOS)  # the A/B test page is never changed
+
+
+class SavedJobsIconTests(TestCase):
+    def test_saved_jobs_menu_uses_the_save_buttons_bookmark(self):
+        from core.templatetags.prospect import ICONS
+        self.assertEqual(ICONS["tracker"], ICONS["save"])
+        page = self.client.get("/").content.decode()
+        self.assertIn(f'd="{ICONS["save"]}"', page)  # drawn in the sidebar and the phone tab bar

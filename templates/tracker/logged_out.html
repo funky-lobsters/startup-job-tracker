@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load prospect %}
+
+{% block title %}Saved jobs · Prospect{% endblock %}
+
+{% block content %}
+  {# What "Saved jobs" is for, for visitors who aren't logged in (issue #129): a static picture of the board. #}
+  <div class="page-head page-head-split">
+    <div>
+      <h1>Saved jobs</h1>
+      <p class="page-sub">Save the jobs you like, then track each one from saved → applied → interviewing → offer,
+        on one board.</p>
+    </div>
+    <a class="button-outline" href="{% url 'jobs:list' %}">{% icon "search" 16 %} Browse jobs</a>
+  </div>
+
+  {% include "includes/login_banner.html" with heading="Log in or sign up to save jobs and track them" text="Click Save on any job, and it shows up here." %}
+
+  <section aria-labelledby="how-title">
+    <h2 class="section-title" id="how-title">How it works</h2>
+    <ol class="board board-preview" aria-label="The columns of your board">
+      {% for value, label, text in steps %}
+        <li class="column column-{{ value }}">
+          <header>
+            <h3><span class="status status-{{ value }}">{{ label }}</span></h3>
+            {% if not forloop.last %}<span class="board-preview-arrow" aria-hidden="true">→</span>{% endif %}
+          </header>
+          <p>{{ text }}</p>
+        </li>
+      {% endfor %}
+    </ol>
+    <p class="page-sub">Move a card to the next column by dragging it, or with its menu on a phone.</p>
+  </section>
+{% endblock %}

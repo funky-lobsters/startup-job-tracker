@@ -69,7 +69,61 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 
 ## Frontend and quality
 
-### 6. End-to-end browser tests and accessibility checks in CI
+### 6. Measured performance: Jobs page pagination
+- **What:** the Jobs page shows 30 jobs at a time instead of every open job, with before/after timings below.
+- **Files / PRs:** `jobs/views.py` (`job_list`), `templates/jobs/job_list.html`, `templates/includes/logo.html`,
+  `static/css/prospect.css` (section 18, the pager), tests in `jobs/test_pagination.py`; issue #99.
+- **See it working:** open https://funky-lobsters-staging.onrender.com/jobs/, scroll to the bottom and click **Next**
+  or a page number; pick a filter and see the page links keep it.
+- **Problem:** `/jobs/` drew every open job on one page (302 on staging on Dec 7), so each visit built and sent about half a
+  megabyte of HTML. The database side was already fine (jobs and companies in one query).
+- **What we changed:** the Jobs page shows 30 jobs at a time with numbered pages (Previous · 1 2 3 … 11 · Next; on phones
+  "Page 2 of 11"). Search, filters and the For you / All jobs tab are applied to *all* jobs first (For you ranks all of
+  them), then the page is cut, so the counts ("302 open roles") still cover every match. The page links keep the search
+  and filters, and Save brings you back to the same page and job. The list query also skips each job's long description
+  and AI summary, which only the job's own page shows. Logo images keep `loading="lazy"` and now say their size.
+- **Measured (logged-out `/jobs/`, time until the first byte of the page arrives):**
+
+  | Where | Before | After |
+  |---|---|---|
+  | Staging (Render free plan + Neon), Dec 7, 6 warm requests | 1.09–1.31 s, 540 KB HTML (22 KB compressed) | _measure after merge with the same command_ |
+  | Laptop, scratch SQLite copy with 330 jobs, median of 15 | 44 ms, 568 KB HTML | 7.5 ms, 64 KB HTML |
+
+  Command used on staging (read-only):
+  `curl -s -o /dev/null -w '%{time_starttransfer} %{size_download}\n' https://funky-lobsters-staging.onrender.com/jobs/`
+  (run several times, ignoring the first request, which may be waking the site up).
+- **Queries:** still 3 for a logged-out visitor and 7 when logged in, whether there are 3 jobs or 90, on any page.
+  A test checks this (`jobs/test_pagination.py`, `JobsPageQueryCountTests`).
+- **Not done, and why:** caching the logged-out page. After pagination the page is cheap to build. A cached copy is
+  shared between visitors, so we'd have to make sure no per-visitor part (one-time messages, anything for a logged-in
+  person) could ever end up in it, for a small gain: on Render's free plan each server process has its own small
+  memory cache that empties whenever the site sleeps.
+- **Waking up (#69):** on Render, `seed` (including the job import over the network for every company with a careers
+  page, and fetching logos to pick house colours for companies that don't have one yet) runs *before* the web server
+  starts, so the first visitor after a sleep waits for it on top of Render's own wake-up. Left for #69.
+
+### 7. AI web search + external data on a schedule: the startup scout
+- **What:** instead of a hand-made list, `python manage.py scout_companies` keeps finding young startups that are hiring.
+  It reads YC's public directory of hiring companies and asks an LLM (OpenRouter, with web search) for startups that just
+  raised a pre-seed, seed or Series A round. Our code then checks every lead: it must have a job board we can read
+  (Ashby, Greenhouse or Lever links found on its website, or its YC jobs page, read from the JSON inside the page) with
+  at least one open business role. Only then does the LLM look up stage, industry and city, with a fixed JSON answer
+  format; made-up values are dropped and the LLM can never add a company or a job by itself. Every decision is saved
+  with its reason (admin → Scout leads). Startups without a job board get their own careers page read by the LLM
+  (in an invisible browser, Playwright, in the daily Action): structured output of title / location / link per job, and
+  our code keeps a job only if its title is really on the page and its link is one of the page's links; the LLM is only
+  called again when the page's fingerprint changes. A GitHub Action runs it every morning against staging and production, using the
+  code version each site runs, and refreshes all jobs. It is polite (robots.txt, 2 s between YC pages, backs off on
+  HTTP 429), and the import that runs at app start-up now has a 30-second budget (issue #69).
+- **Files / PRs:** `jobs/scout.py`, `jobs/scout_ai.py`, `jobs/page_reader.py` (careers pages), `jobs/job_boards.py` (YC board, polite downloads),
+  `jobs/management/commands/scout_companies.py`, `.github/workflows/refresh-startups.yml`; tests in `jobs/test_scout.py`
+  and `jobs/test_page_reader.py`;
+  issue #108.
+- **See it working:** on staging, **Companies** and **Jobs** show startups with an orange **YC W26**-style tag (and their
+  stage); filter Jobs by **Strategy** to see roles like Founder's Associate or Chief of Staff at seed-stage startups. On
+  GitHub: Actions → **Refresh startups** → the latest run's Summary lists the startups it added.
+
+### 8. End-to-end browser tests and accessibility checks in CI
 - **What:** Playwright drives a real Chromium through the site on a throwaway test server with made-up jobs, at phone
   (375px) and laptop (1280px) size: every public page, the filters (role chips, location, search, Clear), a job's
   Apply link, then a full student journey (sign up, save a job and stay in place, move it on the Tracker, set up the
@@ -83,8 +137,8 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 
 ## Testing strategy
 
-- **Where, at two levels:** fast tests with Django's test runner (`python manage.py test`, ~400 tests in under a minute),
-  and slower end-to-end tests in a real browser (item 6, `python manage.py test e2e --pattern="e2e_*.py"`). CI runs
+- **Where, at two levels:** fast tests with Django's test runner (`python manage.py test`, ~630 tests in about a minute),
+  and slower end-to-end tests in a real browser (item 8, `python manage.py test e2e --pattern="e2e_*.py"`). CI runs
   both on every pull request. Both use a throwaway SQLite database, so they need no real database.
 - **What we test:**
   - Each page's behaviour through Django's test client: status codes, what the page shows, login requirements.
@@ -92,10 +146,11 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
     from the first visit's `Referer`, and the `/stats` JSON including `preferred`.
   - The AI feature's parsing and safety rules: unknown, duplicate or extra job ids dropped; bad JSON and timeouts handled.
   - The health check's ok and database-error cases (the database error is simulated).
-  - In the browser (item 6): the main student journey end to end, every control on the Jobs page, and on every page at
+  - In the browser (item 8): the main student journey end to end, every control on the Jobs page, and on every page at
     phone and laptop size: no sideways scrolling, no browser errors, no serious accessibility problems (axe-core).
 - **What we mock:** OpenRouter. Tests replace the network call with a fake answer, and the settings blank the API key during
-  tests, so a test can never reach the real AI. No test sends email or calls other outside services.
+  tests, so a test can never reach the real AI. Job boards, YC and startup websites are replaced by a fake web (saved
+  sample feeds and made-up pages), including "too many requests" answers. No test sends email or calls other outside services.
 - **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
   by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
   staging), and whether pages *look* right (layout breakage and accessibility are tested automatically, but colours, spacing and

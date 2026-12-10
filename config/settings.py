@@ -30,6 +30,15 @@ def env_list(name):
     return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
 
 
+def env_seconds(name, default):
+    """A number of seconds from an environment variable; the default if it's missing, not a number or negative."""
+    try:
+        value = float(os.environ.get(name) or default)
+    except ValueError:
+        return default
+    return value if value >= 0 else default
+
+
 # --- Core security settings ---------------------------------------------------
 
 DEBUG = env_bool("DEBUG", default=False)
@@ -105,6 +114,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.nav",  # which menu item to highlight (#70)
+                "core.context_processors.page_photo",  # the photo at the top of the page (#92)
             ],
         },
     },
@@ -249,9 +259,15 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "Prospect <no-reply
 # Render runs seed on every start, so staging and production stay up to date without anyone running it by hand.
 # Always off in tests, so tests never reach the real job boards.
 SEED_IMPORTS_REAL_JOBS = env_bool("SEED_IMPORTS_REAL_JOBS", default=True) and not TESTING
+# Total time limit, in seconds, for that import plus the logo colours while the app starts (issue #69): a slow job
+# board can never keep a sleeping site from waking up. Companies left over get their turn on the next start or in the
+# daily "Refresh startups" GitHub Action. 0 skips all network work at start-up (the accounts and demo data still load).
+SEED_IMPORT_SECONDS = env_seconds("SEED_IMPORT_SECONDS", default=30)
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 if TESTING:
     OPENROUTER_API_KEY = ""  # safety net: tests can never reach the real AI, even with a key in .env
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL") or "openai/gpt-4o-mini"
 OPENROUTER_TIMEOUT_SECONDS = int(os.environ.get("OPENROUTER_TIMEOUT_SECONDS") or 25)
+# Startup scout (issue #108): let the AI read startups' own careers pages (jobs/page_reader.py). Off = job boards only.
+SCOUT_READS_CAREERS_PAGES = env_bool("SCOUT_READS_CAREERS_PAGES", default=True)

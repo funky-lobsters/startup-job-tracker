@@ -1,0 +1,40 @@
+{% load prospect %}{% comment %}
+  One group on "My search" (Role, Industry, Stage, City, Keywords). Every chip is its own small form that posts
+  action=add or action=remove, so it works without JavaScript (the page reloads). With JavaScript, the script in
+  profiles/edit.html sends the same form in the background and swaps in this group, re-drawn by the server.
+{% endcomment %}
+<div class="toggle-group toggle-{{ group.kind }}" id="toggle-{{ group.kind }}">
+  <h3 class="toggle-label" id="toggle-{{ group.kind }}-label">{{ group.label }}</h3>
+  <div class="toggle-body">
+    {% if group.options or group.values %}<ul class="toggle-chips" aria-labelledby="toggle-{{ group.kind }}-label">
+      {% if group.options %}
+        {% for value, label, selected in group.options %}
+          <li><form method="post" class="toggle-form">{% csrf_token %}
+            <input type="hidden" name="action" value="{% if selected %}remove{% else %}add{% endif %}"><input type="hidden" name="kind" value="{{ group.kind }}"><input type="hidden" name="value" value="{{ value }}">
+            <button type="submit" class="toggle-chip" aria-pressed="{% if selected %}true{% else %}false{% endif %}">{% if selected %}{% icon "check" 16 %}{% endif %}{{ label }}</button>
+          </form></li>
+        {% endfor %}
+      {% else %}
+        {% for value in group.values %}
+          <li><form method="post" class="toggle-form">{% csrf_token %}
+            <input type="hidden" name="action" value="remove"><input type="hidden" name="kind" value="{{ group.kind }}"><input type="hidden" name="value" value="{{ value }}">
+            <button type="submit" class="toggle-chip toggle-typed" aria-label="Remove {{ value }}">{{ value }}<span class="toggle-x" aria-hidden="true">✕</span></button>
+          </form></li>
+        {% endfor %}
+      {% endif %}
+    </ul>{% endif %}
+    {% if not group.options %}
+      {% if group.full %}
+        <p class="toggle-full">That&rsquo;s the most we keep ({{ group.limit }} {{ group.noun }}). Remove one to add another.</p>
+      {% else %}
+        <form method="post" class="toggle-add">{% csrf_token %}
+          <input type="hidden" name="action" value="add"><input type="hidden" name="kind" value="{{ group.kind }}">
+          <label class="visually-hidden" for="toggle-{{ group.kind }}-input">{{ group.input_label }}</label>
+          <input id="toggle-{{ group.kind }}-input" type="text" name="value" maxlength="{{ group.maxlength }}" required
+            autocomplete="off" enterkeyhint="done" placeholder="{{ group.placeholder }}">
+          <button type="submit" class="toggle-add-button">Add<span class="visually-hidden"> {{ group.label|lower }}</span></button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

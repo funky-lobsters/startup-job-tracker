@@ -1,14 +1,11 @@
 from django.conf import settings
 from django.db import models
 
-# Same keys as the job filters (issue #26), so recommendations (#32) can compare a profile with jobs.
-ROLE_TYPE_CHOICES = [
-    ("product", "Product"),
-    ("operations", "Operations"),
-    ("strategy", "Strategy"),
-    ("vc_investing", "VC / Investing"),
-    ("other", "Other"),
-]
+from jobs.models import Job
+
+# Same keys as the job filters (issue #26), so recommendations (#32) can compare a profile with jobs. Taken straight
+# from the job's role list, so a role added there (e.g. Finance, issue #95) is also a profile chip.
+ROLE_TYPE_CHOICES = list(Job.RoleType.choices)
 STAGE_CHOICES = [
     ("pre_seed", "Pre-seed"),
     ("seed", "Seed"),
@@ -59,6 +56,12 @@ class Profile(models.Model):
         """True once there is anything to match jobs against."""
         return bool(self.preferred_role_types or self.preferred_industries or self.preferred_stages
                     or self.location_list() or self.keywords)
+
+    @property
+    def has_search(self):
+        """True once the person told us what they're looking for (a sentence) or picked any chip. Until then, Home and
+        Jobs show a small banner inviting them to (issue #131)."""
+        return bool(self.about.strip() or self.is_personalised)
 
     def stage_labels(self):
         labels = dict(STAGE_CHOICES)

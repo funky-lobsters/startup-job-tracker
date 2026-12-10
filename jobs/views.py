@@ -1,5 +1,10 @@
+from urllib.parse import parse_qsl, urlsplit
+
+from django.core.paginator import Paginator
 from django.db.models import Case, Count, Q, When
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from recommendations.ai import AIError
@@ -12,14 +17,33 @@ from .locations import place_options, places_in, resolve_place
 from .models import Company, Job
 
 
-def search_profile(user):
-    """The logged-in person's profile if it has preferences to match jobs against (AI-personalised board), else None."""
+def own_profile(user):
+    """The logged-in person's profile, or None (logged out, or never saved one). One query; none when logged out."""
     if not user.is_authenticated:
         return None
     from profiles.models import Profile
 
-    profile = Profile.objects.filter(user=user).first()
+    return Profile.objects.filter(user=user).first()
+
+
+def search_profile(user):
+    """The logged-in person's profile if it has preferences to match jobs against (AI-personalised board), else None."""
+    profile = own_profile(user)
     return profile if profile is not None and profile.is_personalised else None
+
+
+def show_search_banner(user, profile):
+    """Issue #131: which small banner Home and Jobs show, if any. `profile` comes from own_profile(): no extra query.
+
+    - "ask": logged in, but they haven't said what they're looking for yet (no sentence, no chips);
+    - "pick": they wrote a sentence but have no chips (the AI couldn't read it, or they removed every chip), so there
+      is nothing to match jobs against yet;
+    - "": logged out, or their search is set up (Jobs shows the "My search" tabs instead)."""
+    if not user.is_authenticated:
+        return ""
+    if profile is None or not profile.has_search:
+        return "ask"
+    return "" if profile.is_personalised else "pick"
 
 
 def saved_job_ids(user):
@@ -30,6 +54,7 @@ def saved_job_ids(user):
 
 
 SEARCH_MAX_WORDS = 8  # a pasted paragraph shouldn't turn into dozens of database conditions
+JOBS_PER_PAGE = 30  # the Jobs page shows 30 at a time (#99): all 300+ at once was ~0.5 MB of HTML and ~1 s on staging
 
 
 def picked(request, name, allowed):
@@ -40,6 +65,34 @@ def picked(request, name, allowed):
     return [value for value in allowed if value in chosen]
 
 
+BACK_MAX_LENGTH = 2000  # a list address longer than this isn't one of ours; the back link then just goes to /jobs/
+
+
+def list_address(request):
+    """This Jobs list's own address with its search, filters, view and page, e.g. /jobs/?q=product&role=strategy.
+
+    Job links on the list carry it as ?back=… so the job page's "← All jobs" returns to the same list (#130)."""
+    query = request.GET.urlencode()
+    return reverse("jobs:list") + (f"?{query}" if query else "")
+
+
+def safe_back(value):
+    """The Jobs list address from a job page's ?back=…, if it is one; otherwise "" (#130).
+
+    Only our own Jobs list (/jobs/ plus a query) is accepted, never another site (https://evil.com, //evil.com),
+    another page (/admin/) or a script (javascript:…), so the link can't send anyone elsewhere (no open redirect).
+    The query is rebuilt from its parsed parameters, so only plain, encoded text goes back into the page."""
+    if not value or len(value) > BACK_MAX_LENGTH:
+        return ""
+    if not url_has_allowed_host_and_scheme(value, allowed_hosts=set()):
+        return ""
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc or parts.path != reverse("jobs:list"):
+        return ""
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "back"])
+    return parts.path + (f"?{query}" if query else "")
+
+
 def job_list(request):
     """All open jobs, newest first, narrowed by an optional keyword search and filters in the URL (#26, #76).
 
@@ -48,10 +101,14 @@ def job_list(request):
     - ?industry=…&industry=…: the company's industry; several can be picked. Only industries with open jobs show.
     - ?location=<place>: one place from the dropdown, e.g. new-york or remote (#117). A place matches every spelling
       of it ("New York, NY", "New York City (Remote)", multi-city lists...); see jobs/locations.py.
+    - ?page=<n>: 30 jobs per page (#99). Every matching job is filtered (and, on "For you", ranked) first, then the
+      page is cut, so the counts cover all matches. A page number that's out of range or not a number never errors.
     Search and filters combine (a job must match all of them) and live in the address, so a link can be shared.
     Public: logged-out visitors can browse too (#71).
     """
-    jobs = Job.objects.open().select_related("company")  # open jobs only; one query for jobs and their companies
+    # Open jobs only; one query for the jobs and their companies. The long description and the AI summary are only
+    # shown on the job's own page, so they're left out here (they are most of the data for 300+ jobs).
+    jobs = Job.objects.open().select_related("company").defer("description", "glance")
     location_counts = {
         row["location"]: row["n"] for row in Job.objects.open().values("location").annotate(n=Count("id")).order_by()
     }
@@ -78,7 +135,8 @@ def job_list(request):
 
     # AI-personalised board: with a search profile, "For you" (best matches first, with the reasons) is the default
     # view; ?view=all shows every job newest first. Ranking is plain code over the open jobs: no AI call here.
-    profile = search_profile(request.user)
+    mine = own_profile(request.user)  # loaded once: for the ranking and for the "tell us" banner (#131)
+    profile = mine if mine is not None and mine.is_personalised else None
     view = "all" if profile is None or request.GET.get("view") == "all" else "for-you"
     jobs = list(jobs)
     if location:
@@ -88,12 +146,16 @@ def job_list(request):
     else:
         rows = [(job, match(job, profile)[1]) for job in jobs]
     match_count = sum(1 for job, _ in rows if match(job, profile)[0] >= GOOD_MATCH) if profile else 0
+    page = Paginator(rows, JOBS_PER_PAGE).get_page(request.GET.get("page"))  # not a number: page 1; too big: last
 
     return render(request, "jobs/job_list.html", {
-        "jobs": jobs,
-        "rows": rows,
+        "jobs": jobs,  # every matching job (for the counts); only this page's rows are shown
+        "rows": page.object_list,
+        "page_obj": page,
+        "page_numbers": page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1),
         "view": view,
         "personalised": profile is not None,
+        "show_search_banner": show_search_banner(request.user, mine),
         "match_count": match_count,
         "role_choices": Job.RoleType.choices,
         "stage_choices": Company.Stage.choices,
@@ -101,6 +163,7 @@ def job_list(request):
         "locations": locations,
         "selected": {"q": q, "roles": roles, "stages": stages, "industries": industries, "location": location},
         "filters_active": bool(q or roles or stages or industries or location),
+        "back": list_address(request),  # job links carry it, so "← All jobs" comes back to this list (#130)
         # Which of these jobs I already saved, so their button says "Saved" instead of "Save" (issue #28).
         "saved_job_ids": saved_job_ids(request.user),
     })
@@ -123,11 +186,16 @@ def job_detail(request, pk):
     similar = list(similar[:3])
     # The banner's "Description · Stage · Location" line (#77); parts the company doesn't have are left out.
     banner_meta = [part for part in (company.description, company.get_stage_display(), company.location) if part]
+    # "← All jobs" returns to the list you came from, at this job (#130); opened directly, it goes to /jobs/.
+    # Links to other jobs below pass the same ?back=… along, so the back link still leads to that list.
+    back = safe_back(request.GET.get("back", ""))
     return render(request, "jobs/job_detail.html", {
         "job": job,
         "banner_meta": banner_meta,
         "more_here": more_here,
         "similar": similar,
+        "back": back,
+        "back_url": f"{back}#job-{job.pk}" if back else reverse("jobs:list"),
         # "At a glance" (AI summary of the description): shown if up to date; otherwise the page asks for one in
         # the background (job_glance below) and shows the full description meanwhile.
         "glance": job.glance if at_a_glance.glance_is_current(job) else None,

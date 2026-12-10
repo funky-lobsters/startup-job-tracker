@@ -4,12 +4,13 @@ import os
 from django.db import connection
 from django.db.models import Count, Max, Q
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.templatetags.static import static
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from jobs.models import Company, Job
-from jobs.views import saved_job_ids
+from jobs.views import own_profile, saved_job_ids, show_search_banner
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,15 @@ def home(request):
         "hiring": hiring,
         "role_chips": [(value, label) for value, label in Job.RoleType.choices if value != Job.RoleType.OTHER],
         "saved_job_ids": saved_job_ids(request.user),
+        # Logged-in students who haven't said what they're looking for yet get a small banner (issue #131).
+        "show_search_banner": show_search_banner(request.user, own_profile(request.user)),
     })
+
+
+@require_safe
+def favicon(request):
+    """/favicon.ico (#96): browsers and bots ask for it even without a <link rel="icon">; send them our 32px icon."""
+    return redirect(static("img/favicon-32.png"))
 
 
 @never_cache

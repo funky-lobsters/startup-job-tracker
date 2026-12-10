@@ -58,6 +58,7 @@
             <div class="tags">
               {% if company.industry %}<span class="tag tag-industry">{{ company.get_industry_display }}</span>{% endif %}
               <span class="tag">{{ company.get_stage_display|default:"Stage not listed" }}</span>
+              {% if company.yc_label %}<span class="tag tag-yc">{{ company.yc_label }}</span>{% endif %}
             </div>
           </div>
           <p class="company-card-meta directory-jobs">

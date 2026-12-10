@@ -1,0 +1,5 @@
+{% comment %}
+  The photographer's credit for a page's photo band (issue #92), at the bottom of the white sheet. The Unsplash licence
+  doesn't require it, but we always credit the photographer. Use: {% include "includes/photo_credit.html" with photo=page_photo %}
+{% endcomment %}
+<p class="photo-credit">Photo: {{ photo.title }} by <a href="{{ photo.credit_url }}" target="_blank" rel="noopener noreferrer">{{ photo.credit_name }}</a> on <a href="{{ photo.photo_url }}" target="_blank" rel="noopener noreferrer">Unsplash</a></p>

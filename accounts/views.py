@@ -9,7 +9,8 @@ from .forms import LoginForm, SignUpForm
 def signup(request):
     """Show the sign-up form; on success create the account and log the user in.
 
-    `?next=/jobs/` (e.g. from a logged-out Save button, #71) sends them back there afterwards, if it's on our own site."""
+    `?next=/jobs/` (e.g. from a logged-out Save button, #71) sends them back there afterwards, if it's on our own site.
+    Without one, they go to "what are you looking for?" (/profile/, issue #131), which they can skip."""
     next_url = request.POST.get("next") or request.GET.get("next") or ""
     if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         next_url = ""
@@ -20,7 +21,7 @@ def signup(request):
         if form.is_valid():
             user = form.save()
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-            return redirect(next_url or "home")
+            return redirect(next_url or "profiles:edit")
     else:
         form = SignUpForm()
     return render(request, "registration/signup.html", {"form": form, "next": next_url})

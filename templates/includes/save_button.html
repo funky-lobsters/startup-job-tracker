@@ -1,12 +1,12 @@
 {% load prospect %}{% comment %}
   Square Save button with a bookmark icon (issues #74, #75, #77).
   Use: {% include "includes/save_button.html" with job=job %}   needs `saved_job_ids` in the page.
-  Logged out: leads to sign up (and back here afterwards). Saved: Yale blue, filled, opens the tracker.
+  Logged out: leads to sign up (and back here afterwards). Saved: Yale blue, filled, opens the Saved jobs page.
   After saving you come back to the same job (#job-<id>, issue #116), so put id="job-{{ job.pk }}" on the job's row or card.
 {% endcomment %}{% if not user.is_authenticated %}
   <a class="save-icon save-button" href="{% url 'signup' %}?next={{ request.get_full_path|urlencode }}" aria-label="Save {{ job.title }} (sign up first)">{% icon "save" 20 %}</a>
 {% elif job.pk in saved_job_ids %}
-  <a class="save-icon is-saved saved-label" href="{% url 'tracker:list' %}" aria-label="Saved: {{ job.title }}. Open your tracker">{% icon "save" 20 filled=True %}</a>
+  <a class="save-icon is-saved saved-label" href="{% url 'tracker:list' %}" aria-label="Saved: {{ job.title }}. View your saved jobs">{% icon "save" 20 filled=True %}</a>
 {% else %}
   <form method="post" action="{% url 'tracker:save' job.pk %}" class="save-form">
     {% csrf_token %}

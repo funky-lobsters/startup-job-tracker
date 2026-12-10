@@ -73,7 +73,7 @@ class JobListTests(TestCase):
         job = make_job("Founding Product Manager")
         self.client.force_login(self.user)
         response = self.client.get(self.url)
-        self.assertRegex(response.content.decode(), rf'<a [^>]*href="/jobs/{job.pk}/">Founding Product Manager</a>')
+        self.assertRegex(response.content.decode(), rf'<a [^>]*href="/jobs/{job.pk}/\?back=[^"]*">Founding Product Manager</a>')
 
     def test_empty_state(self):
         self.client.force_login(self.user)
@@ -307,8 +307,9 @@ class CompanyPageTests(TestCase):
         for i in range(5):
             make_job(f"Role {i}", company=f"Extra Co {i}")
         self.client.force_login(self.user)
-        # Session + user + industries for the chips + one query for companies with their job counts + the total.
-        with self.assertNumQueries(5):
+        # Session + user + industries for the chips + one query for companies with their job counts + the total
+        # + how many jobs I saved (the "Saved jobs" menu badge).
+        with self.assertNumQueries(6):
             self.client.get("/companies/")
 
     def test_detail_shows_company_info_and_its_jobs_newest_first(self):
@@ -413,6 +414,26 @@ class CompanyLogoTests(TestCase):
         html = self.client.get(reverse("jobs:list")).content.decode()
         self.assertIn('<span class="logo-initial">M</span>', html)
         self.assertNotIn("favicons?domain=", html)
+
+    def test_letter_tile_uses_the_house_colour(self):
+        # #96: with no usable logo the tile shows the initial on the house colour, not a plain white tile.
+        tinted = Company(name="Ramp", brand_tint="#F1F7C9")
+        self.assertEqual(tinted.initial_tint, "#F1F7C9")
+        make_job("Analyst", company="Ramp")
+        Company.objects.filter(name="Ramp").update(brand_tint="#F1F7C9")
+        html = self.client.get(reverse("jobs:list")).content.decode()
+        self.assertIn('class="logo-tile logo-44" style="--initial-tint: #F1F7C9"', html)
+
+    def test_company_without_house_colour_gets_its_own_light_colour_from_its_name(self):
+        from .tints import INK, MIN_CONTRAST, contrast_ratio
+
+        watershed, linear = Company(name="Watershed"), Company(name="Linear")
+        self.assertRegex(watershed.initial_tint, r"^#[0-9A-F]{6}$")
+        self.assertEqual(watershed.initial_tint, Company(name="Watershed").initial_tint)  # same every time
+        self.assertNotEqual(watershed.initial_tint, linear.initial_tint)
+        for company in [watershed, linear, Company(name="Acme"), Company(name="Zed")]:
+            self.assertGreaterEqual(contrast_ratio(company.initial_tint, INK), MIN_CONTRAST)  # black letter stays readable
+        self.assertEqual(watershed.tint, "#F4F6F9")  # the logo area around it keeps the neutral grey
 
     def test_logos_show_on_home_job_list_job_page_and_company_pages(self):
         job = make_job("Product Manager", company="Ramp")
@@ -590,7 +611,7 @@ class JobListDesignTests(TestCase):
         self.assertIn('<span class="tag" title="New York, NY">New York, NY</span>', html)
         self.assertIn('datetime="2026-11-10"', html)
         self.assertIn('title="Nov 10, 2026"', html)
-        self.assertIn(f'href="{reverse("jobs:detail", args=[job.pk])}"', html)
+        self.assertIn(f'href="{reverse("jobs:detail", args=[job.pk])}?back=', html)
         self.assertIn("save-button", html)
 
     def test_new_york_photo_is_self_hosted_and_credited(self):
@@ -735,7 +756,7 @@ class JobPageDesignTests(TestCase):
         SavedJob.objects.create(user=user, job=self.job)
         self.client.force_login(user)
         html = self.client.get(self.url).content.decode()
-        self.assertIn("Saved · open tracker", html)
+        self.assertIn("Saved · view saved jobs", html)
         self.assertNotIn(f'action="{reverse("tracker:save", args=[self.job.pk])}"', html)
 
     def test_logged_out_save_goes_to_sign_up_and_back(self):

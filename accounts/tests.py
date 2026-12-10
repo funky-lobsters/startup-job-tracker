@@ -16,10 +16,21 @@ class SignUpTests(TestCase):
             reverse("signup"),
             {"email": "New.Person@Example.com", "password1": PASSWORD, "password2": PASSWORD},
         )
-        self.assertRedirects(response, reverse("home"))
+        # Straight to "what are you looking for?" (#131), with a way to skip it.
+        self.assertRedirects(response, reverse("profiles:edit"))
         self.assertTrue(User.objects.filter(email="new.person@example.com").exists())
         home = self.client.get(reverse("home"))
         self.assertContains(home, "You are logged in as")
+
+    def test_after_signup_the_search_step_offers_skip_for_now(self):
+        response = self.client.post(
+            reverse("signup"),
+            {"email": "fresh@example.com", "password1": PASSWORD, "password2": PASSWORD},
+            follow=True,
+        )
+        self.assertContains(response, "In a sentence or two, what are you looking for?")
+        self.assertContains(response, f'<a class="text-link ask-skip" href="{reverse("jobs:list")}">Skip for now</a>',
+                            html=True)
 
     def test_signup_returns_to_the_page_you_came_from(self):
         # A logged-out Save button links to /signup/?next=/jobs/... (#71).
@@ -36,7 +47,16 @@ class SignUpTests(TestCase):
             reverse("signup"),
             {"email": "safe@example.com", "password1": PASSWORD, "password2": PASSWORD, "next": "https://evil.example.com/"},
         )
-        self.assertRedirects(response, reverse("home"))
+        self.assertRedirects(response, reverse("profiles:edit"))  # the usual first step (#131), never the other site
+
+    def test_signup_ignores_a_protocol_relative_next_address(self):
+        response = self.client.get(reverse("signup") + "?next=//evil.example.com/")
+        self.assertNotContains(response, "evil.example.com")
+        response = self.client.post(
+            reverse("signup") + "?next=//evil.example.com/",
+            {"email": "safe2@example.com", "password1": PASSWORD, "password2": PASSWORD},
+        )
+        self.assertRedirects(response, reverse("profiles:edit"))
 
     def test_signup_rejects_duplicate_email(self):
         User.objects.create_user(email="taken@example.com", password=PASSWORD)
@@ -78,6 +98,13 @@ class LoginLogoutTests(TestCase):
         response = self.client.post(reverse("login"), {"username": "member@example.com", "password": "wrong"})
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(self.client.get(reverse("home")), "You are logged in as")
+
+    def test_wrong_password_shows_our_own_wording(self):
+        # #96: not Django's "both fields may be case-sensitive" (our email login isn't).
+        response = self.client.post(reverse("login"), {"username": "member@example.com", "password": "wrong"})
+        self.assertEqual(response.context["form"].non_field_errors(), ["That email and password don't match."])
+        self.assertContains(response, "That email and password don&#x27;t match.")
+        self.assertNotContains(response, "case-sensitive")
 
     def test_logout(self):
         self.client.login(username="member@example.com", password=PASSWORD)

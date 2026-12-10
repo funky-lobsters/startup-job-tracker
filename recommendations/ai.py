@@ -3,7 +3,8 @@
 Only the server calls the AI; the browser never sees the API key.
 
 How it works:
-1. We describe the user's profile and the current jobs (each with its id) to the model.
+1. We describe the user's profile (their sentence and chips) and up to 100 open jobs (each with its id) to the model.
+   The jobs are the best matches for the profile's chips, real companies only (recommendations/candidates.py).
 2. We ask for *structured output*: JSON shaped like {"recommendations": [{"job_id": 3, "reason": "..."}]}.
 3. We check every answer against our own database: unknown job ids are dropped, duplicates are
    dropped, at most 5 are kept. So the AI can only ever point at jobs that really exist.
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MAX_RECOMMENDATIONS = 5
-MAX_JOBS_SENT = 100  # keeps the prompt (and the cost) small
+MAX_JOBS_SENT = 100  # keeps the prompt (and the cost) small: the best-matching 100, see candidates.py
 MAX_REASON_LENGTH = 300
 
 # JSON Schema the model's answer must follow (OpenRouter "structured outputs").
@@ -61,20 +62,26 @@ SYSTEM_PROMPT = (
 
 
 class AIError(Exception):
-    """The AI could not give us usable recommendations (not configured, unreachable, slow or nonsense)."""
+    """The AI could not give us usable recommendations (not configured, unreachable, slow or nonsense).
+    `status`: OpenRouter's HTTP error code, if it answered with one (e.g. 400 for a request it doesn't accept)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def describe_profile(profile):
+    """The profile as the student sees it today (#113): their sentence and their chips. "background" is left out
+    because profiles/understand.py only derives it from the sentence, which is already sent; "skills" is no longer
+    shown or edited on the profile page, so the student can't see or fix what's in it."""
     return "\n".join(
         [
-            f"In their own words: {getattr(profile, 'about', '') or '(not given)'}",
-            f"Background: {profile.background or '(not given)'}",
-            f"Skills: {profile.skills or '(not given)'}",
+            f"What they are looking for, in their own words: {profile.about.strip() or '(not given)'}",
             f"Preferred role types: {', '.join(profile.role_type_labels()) or '(any)'}",
-            f"Preferred locations: {profile.preferred_locations or '(any)'}",
-            f"Preferred company stages: {', '.join(profile.stage_labels()) or '(any)'}",
             f"Preferred industries: {', '.join(profile.industry_labels()) or '(any)'}",
-            f"Other wishes: {', '.join(profile.keywords) or '(none)'}",
+            f"Preferred company stages: {', '.join(profile.stage_labels()) or '(any)'}",
+            f"Preferred locations: {', '.join(profile.location_list()) or '(any)'}",
+            f"Keywords: {', '.join(profile.keywords) or '(none)'}",
         ]
     )
 
@@ -82,9 +89,12 @@ def describe_profile(profile):
 def describe_jobs(jobs):
     lines = []
     for job in jobs:
-        stage = job.company.get_stage_display() or "unknown stage"
+        company = job.company
+        about_company = ", ".join(
+            part for part in [company.get_stage_display() or "unknown stage", company.get_industry_display()] if part
+        )
         lines.append(
-            f"- id {job.id}: {job.title} at {job.company.name} ({stage}), {job.location}, "
+            f"- id {job.id}: {job.title} at {company.name} ({about_company}), {job.location}, "
             f"{job.get_role_type_display()}"
         )
     return "\n".join(lines)
@@ -101,11 +111,13 @@ def fingerprint(messages):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def call_openrouter(messages, schema=None):
+def call_openrouter(messages, schema=None, web_search=None, timeout=None, structured=True):
     """Send the messages to OpenRouter and return the model's reply text. Raises AIError on any failure.
 
     `schema` is the JSON shape the reply must follow (structured output); the recommendations' shape by default.
-    Also used by the job page's "At a glance" summary (jobs/glance.py)."""
+    Also used by the job page's "At a glance" summary (jobs/glance.py) and the startup scout (jobs/scout_ai.py).
+    `web_search` (a number of results, e.g. 5) lets the model search the web first (OpenRouter's web plugin; billed
+    per search on top of the model). `structured=False` sends no answer format (the prompt must ask for JSON)."""
     if not settings.OPENROUTER_API_KEY:
         raise AIError("OPENROUTER_API_KEY is not set")
 
@@ -115,6 +127,10 @@ def call_openrouter(messages, schema=None):
         "response_format": {"type": "json_schema", "json_schema": schema or RESPONSE_SCHEMA},
         "temperature": 0.2,
     }
+    if not structured:
+        del payload["response_format"]
+    if web_search:
+        payload["plugins"] = [{"id": "web", "max_results": int(web_search)}]
     request = urllib.request.Request(
         OPENROUTER_URL,
         data=json.dumps(payload).encode("utf-8"),
@@ -126,13 +142,13 @@ def call_openrouter(messages, schema=None):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=settings.OPENROUTER_TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout or settings.OPENROUTER_TIMEOUT_SECONDS) as response:
             body = json.loads(response.read().decode("utf-8"))
         return body["choices"][0]["message"]["content"]
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError) as error:
         # Log the kind of error, never the API key.
         logger.warning("OpenRouter call failed: %s", type(error).__name__)
-        raise AIError("OpenRouter call failed") from error
+        raise AIError("OpenRouter call failed", status=getattr(error, "code", None)) from error
 
 
 def parse_recommendations(reply_text, jobs):

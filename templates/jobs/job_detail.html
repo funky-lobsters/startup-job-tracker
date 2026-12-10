@@ -13,7 +13,8 @@
 
 {% block content %}
   <article class="job-page">
-    <p class="back-link"><a href="{% url 'jobs:list' %}">&larr; All jobs</a></p>
+    {# Back to the list you came from, at this job (#130); opened directly, /jobs/. #}
+    <p class="back-link"><a href="{{ back_url }}">&larr; All jobs</a></p>
 
     <header class="profile-head job-head">
       <div class="profile-head-logo tinted" style="--tint: {{ job.company.tint }}">
@@ -22,7 +23,7 @@
       <div class="profile-head-text">
         <p class="company-name"><a href="{% url 'jobs:company_detail' job.company.pk %}">{{ job.company.name }}</a>{% if job.company.description %}<span class="company-oneliner"> · {{ job.company.description }}</span>{% endif %}</p>
         <h1>{{ job.title }}</h1>
-        <p class="job-posted">Posted <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time> · {{ job.posted_date|date:"M j, Y" }}</p>
+        <p class="job-posted">{% if job.source == "website" %}First seen{% else %}Posted{% endif %} <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time> · {{ job.posted_date|date:"M j, Y" }}</p>
       </div>
       <div class="job-actions head-actions" aria-label="Apply or save">
         {% include "includes/save_job_button.html" with job=job %}
@@ -43,12 +44,14 @@
       <div><dt>Employment</dt><dd>{{ job.employment_type|default:"Not listed" }}</dd></div>
       <div class="fact-pay"><dt>Pay</dt><dd>{{ job.compensation|default:"Not listed" }}</dd></div>
     </dl>
+    {% if job.source == "website" %}<p class="ai-read-hint">Our AI read this job from {{ job.company.name }}&rsquo;s own careers page. Check the details there before you apply.</p>{% endif %}
     {% if match_reasons %}<p class="match-you">{% icon "check" 16 %} Matches your search: {{ match_reasons|join:" · " }}</p>{% endif %}
     <div class="tags job-tags-row">
       <span class="tag">{{ job.get_role_type_display }}</span>
       {% if job.department and job.department|lower != job.get_role_type_display|lower %}<span class="tag">{{ job.department }}</span>{% endif %}
       {% if job.company.industry %}<span class="tag tag-industry">{{ job.company.get_industry_display }}</span>{% endif %}
       {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
+      {% if job.company.yc_label %}<span class="tag tag-yc">{{ job.company.yc_label }}</span>{% endif %}
     </div>
 
     <div class="two-col">
@@ -94,7 +97,7 @@
                 <article class="job job-row job-row-compact">
                   <div class="job-row-logo tinted" style="--tint: {{ other.company.tint }}">{% include "includes/logo.html" with company=other.company size=36 %}</div>
                   <div class="job-row-main">
-                    <h3 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' other.pk %}">{{ other.title }}</a></h3>
+                    <h3 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' other.pk %}{% if back %}?back={{ back|urlencode:'' }}{% endif %}">{{ other.title }}</a></h3>
                     <p class="job-row-company">{{ other.company.name }} · {{ other.location }}</p>
                   </div>
                   <time class="job-row-date" datetime="{{ other.posted_date|date:'Y-m-d' }}">{{ other.posted_date|posted_ago }}</time>
@@ -116,7 +119,7 @@
         {% if more_here %}
           <h3>More jobs at {{ job.company.name }}</h3>
           <ul class="link-list">
-            {% for other in more_here %}<li><a href="{% url 'jobs:detail' other.pk %}">{{ other.title }}</a><span>{{ other.location }}</span></li>{% endfor %}
+            {% for other in more_here %}<li><a href="{% url 'jobs:detail' other.pk %}{% if back %}?back={{ back|urlencode:'' }}{% endif %}">{{ other.title }}</a><span>{{ other.location }}</span></li>{% endfor %}
           </ul>
         {% endif %}
         <a class="button-outline" href="{% url 'jobs:company_detail' job.company.pk %}">See {{ job.company.name }}&rsquo;s page</a>

@@ -110,10 +110,10 @@ class ClassifyRoleTests(SimpleTestCase):
             "Revenue Operations": Job.RoleType.OPERATIONS,
             "Investment Associate": Job.RoleType.VC_INVESTING,
             "MBA Venture Fellow": Job.RoleType.VC_INVESTING,
-            "Account Executive | Strategic": Job.RoleType.OTHER,  # "Strategic" = big customers, not strategy
+            "Account Executive | Strategic": Job.RoleType.SALES_BD,  # "Strategic" = big customers, not strategy
             "Customer Success Manager, Strategic": Job.RoleType.OTHER,
             "Senior Product & Regulatory Counsel - Investment Products": Job.RoleType.OTHER,
-            "Field Marketing Manager, Europe": Job.RoleType.OTHER,
+            "Field Marketing Manager, Europe": Job.RoleType.GROWTH_MARKETING,
         }
         for title, expected in cases.items():
             self.assertEqual(classify_role(title), expected, title)
@@ -316,7 +316,7 @@ class ClosedJobsAreHiddenTests(TestCase):
         from profiles.models import Profile
         from recommendations.views import load_inputs
 
-        Profile.objects.create(user=self.user, background="MBA student", skills="Finance")
+        Profile.objects.create(user=self.user, about="MBA student looking for finance roles")
         (_, jobs, _), problem = load_inputs(self.user)
         self.assertIsNone(problem)
         self.assertEqual(jobs, [self.open_job])
@@ -325,7 +325,7 @@ class ClosedJobsAreHiddenTests(TestCase):
         from profiles.models import Profile
         from recommendations.models import RecommendationSet, SavedRecommendation
 
-        Profile.objects.create(user=self.user, background="MBA student", skills="Finance")
+        Profile.objects.create(user=self.user, about="MBA student looking for finance roles")
         picks = RecommendationSet.objects.create(user=self.user, fingerprint="old")
         SavedRecommendation.objects.create(recommendation_set=picks, job=self.open_job, reason="Fits you", rank=0)
         SavedRecommendation.objects.create(recommendation_set=picks, job=self.closed_job, reason="Also fits", rank=1)

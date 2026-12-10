@@ -45,6 +45,12 @@ class LoginLimitMixin:
 class LoginForm(LoginLimitMixin, AuthenticationForm):
     """The /login/ form: Django's standard one plus the wrong-password limit."""
 
+    # Our own wording (#96): Django's says "both fields may be case-sensitive", but our email login isn't.
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        "invalid_login": "That email and password don't match.",
+    }
+
 
 class AdminLoginForm(LoginLimitMixin, AdminAuthenticationForm):
     """The /admin/ log in form, with the same limit (so the admin page isn't a way around it)."""

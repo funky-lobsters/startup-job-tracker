@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Prospect{% endblock %}</title>
+  <!-- Site icon in browser tabs and bookmarks (#96): the SVG for most browsers, the 32px PNG for the rest. -->
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'img/favicon-32.png' %}" type="image/png" sizes="32x32">
   <!-- Fonts: Inter Tight for headlines, Inter for text (Google Fonts). -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,8 +24,9 @@
     <aside class="sidebar">
       <a class="wordmark" href="{% url 'home' %}">Prospect</a>
       <nav class="side-nav" aria-label="Main menu">
+        {% saved_jobs_count as saved_count %}
         {% for section, label, url_name in nav_items %}
-          <a class="nav-item" href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{% icon section %}{{ label }}</a>
+          <a class="nav-item" href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{% icon section %}{{ label }}{% if section == "tracker" and saved_count %}<span class="nav-badge"><span class="visually-hidden">: </span>{{ saved_count }}</span>{% endif %}</a>
         {% endfor %}
       </nav>
       <div class="side-account">
@@ -58,11 +62,16 @@
 
     <main id="content" class="app-main">
       {% block main %}
-        <div class="page">
-          {% for message in messages %}
-            <article role="status" class="message">{{ message }}</article>
-          {% endfor %}
-          {% block content %}{% endblock %}
+        {# Photo header (#92): pages listed in core/photos.py open with a photo; the white sheet rises over it. #}
+        {% if page_photo %}{% include "includes/page_photo.html" with photo=page_photo %}{% endif %}
+        <div{% if page_photo %} class="sheet photo-sheet"{% endif %}>
+          <div class="page">
+            {% for message in messages %}
+              <article role="status" class="message">{{ message }}</article>
+            {% endfor %}
+            {% block content %}{% endblock %}
+            {% if page_photo %}{% include "includes/photo_credit.html" with photo=page_photo %}{% endif %}
+          </div>
         </div>
       {% endblock %}
     </main>

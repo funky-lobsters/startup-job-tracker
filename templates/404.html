@@ -15,6 +15,9 @@
   </style>
 {% endblock %}
 
+{# No photo header (#92), even when the missing page (e.g. a job) would have one: the same plain page every time. #}
+{% block main %}
+<div class="page">
 {% block content %}
   <div class="page-head">
     <h1>We couldn't find that page</h1>
@@ -27,4 +30,6 @@
       <a class="button-outline" href="{% url 'home' %}">Go to Home</a>
     </div>
   </div>
+{% endblock %}
+</div>
 {% endblock %}

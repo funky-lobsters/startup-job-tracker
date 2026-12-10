@@ -100,7 +100,7 @@ class SeedRealJobsTests(TestCase):
         from jobs.job_boards import Posting
         from jobs.models import Company, Job
 
-        def fake_fetch(provider, board):
+        def fake_fetch(provider, board, **options):
             return [Posting(title="Product Manager", location="New York, NY",
                             apply_url=f"https://example.com/{board}/pm", posted_date=date(2026, 11, 30))]
 
@@ -112,3 +112,154 @@ class SeedRealJobsTests(TestCase):
         self.assertGreaterEqual(real.count(), 5)
         self.assertEqual(Job.objects.filter(company__in=real).count(), real.count())  # one job each
         self.assertTrue(Company.objects.filter(name="Ramp", careers_url="https://jobs.ashbyhq.com/ramp").exists())
+
+
+class FakeClock:
+    """Stands in for time.monotonic: time only moves when a fake slow website says so."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@override_settings(SEED_IMPORTS_REAL_JOBS=True, SEED_IMPORT_SECONDS=30)
+@patch.dict(os.environ, ENV)
+class SeedTimeLimitTests(TestCase):
+    """Issue #69: the network part of seed (job import + logo colours) has one total time limit, so a slow website
+    can never keep the site from waking up. No real network: the job boards and logos are fakes, and so is the clock."""
+
+    FETCH_JOBS = "jobs.management.commands.import_jobs.fetch_jobs"
+    FETCH_IMAGE = "jobs.tints.fetch_image"
+
+    def setUp(self):
+        self.clock = FakeClock()
+        patcher = patch("time.monotonic", self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.boards = []  # job boards read, in order
+        self.board_options = []
+
+    def slow_board(self, seconds):
+        from datetime import date
+
+        from jobs.job_boards import Posting
+
+        def fetch(provider, board, **options):
+            self.boards.append(board)
+            self.board_options.append(options)
+            self.clock.now += seconds
+            return [Posting(title="Product Manager", location="New York, NY",
+                            apply_url=f"https://example.com/{board}/pm", posted_date=date(2026, 11, 30))]
+        return fetch
+
+    def test_slow_boards_stop_new_companies_and_the_skipped_ones_are_listed(self):
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(12)), patch(self.FETCH_IMAGE) as fetch_image:
+            out, _ = run_seed()
+        # 12 s each against a 30 s budget: companies start at 0, 12 and 24 s; at 36 s no new one starts.
+        self.assertEqual(len(self.boards), 3)
+        self.assertIn("Time limit reached: 5 companies left for the next run (Mercury, Modal, Outreach, Ramp, Watershed)", out)
+        # The time is used up, so no logo is downloaded either; they are listed for later.
+        fetch_image.assert_not_called()
+        self.assertIn("Time limit reached: 8 logos left for the next run (Faire, Hex, Linear, Mercury", out)
+        self.assertIn("Seed complete", out)
+        self.assertEqual(User.objects.count(), 2)  # the accounts never depend on the import
+
+    def test_seed_uses_quick_requests_but_the_standalone_import_keeps_its_defaults(self):
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("no network in tests")):
+            run_seed()
+            self.assertTrue(self.board_options)
+            self.assertTrue(all(options.get("quick") is True for options in self.board_options))
+            self.board_options.clear()
+            call_command("import_jobs", stdout=StringIO())
+        self.assertTrue(self.board_options)
+        self.assertTrue(all("quick" not in options for options in self.board_options))  # 20 s timeout, as before
+
+    def test_runs_twice_without_duplicates_and_the_next_start_continues_where_the_last_stopped(self):
+        from jobs.models import Company, Job
+
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(12)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("no network in tests")):
+            run_seed()
+            first = list(self.boards)
+            self.boards.clear()
+            run_seed()
+            second = list(self.boards)
+        self.assertEqual(len(first), 3)
+        self.assertEqual(len(second), 3)
+        self.assertFalse(set(first) & set(second))  # longest-waiting first: the companies skipped last time go now
+        self.assertEqual(User.objects.count(), 2)
+        self.assertEqual(Job.objects.filter(company__careers_url__gt="").count(), 6)  # one job per board read, no copies
+        self.assertEqual(Company.objects.filter(name="Ramp").count(), 1)
+
+    def test_slow_logos_also_stop_at_the_time_limit(self):
+        def slow_logo(url):
+            self.clock.now += 12
+            raise TimeoutError("slow logo")
+
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=slow_logo) as fetch_image:
+            out, _ = run_seed()
+        self.assertEqual(fetch_image.call_count, 3)
+        self.assertIn("Time limit reached: 5 logos left for the next run", out)
+
+    def test_logos_that_failed_are_not_retried_on_every_start_but_the_daily_refresh_retries_them(self):
+        from jobs.models import Company
+
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("no network in tests")) as fetch_image:
+            run_seed()
+            tried_first = fetch_image.call_count
+            run_seed()
+            tried_again = fetch_image.call_count - tried_first
+            call_command("pick_brand_tints", stdout=StringIO())  # what the daily refresh runs
+            tried_by_daily_refresh = fetch_image.call_count - tried_first - tried_again
+        self.assertEqual(tried_first, 8)  # the 8 real startups have a logo; the demo companies have none
+        self.assertEqual(tried_again, 0)
+        self.assertEqual(tried_by_daily_refresh, 8)
+        self.assertFalse(Company.objects.filter(brand_tint="", brand_tint_tried_at__isnull=True)
+                         .exclude(website="").exists())
+
+    def test_seed_retries_a_failed_logo_after_a_week_oldest_first(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from jobs.models import Company
+
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("no network in tests")):
+            run_seed()  # every logo fails once
+        now = timezone.now()
+        Company.objects.filter(name="Ramp").update(brand_tint_tried_at=now - timedelta(days=8))
+        Company.objects.filter(name="Linear").update(brand_tint_tried_at=now - timedelta(days=30))
+        Company.objects.filter(name="Hex").update(brand_tint_tried_at=now - timedelta(days=6))  # not a week yet
+        with patch(self.FETCH_JOBS, side_effect=self.slow_board(0)), \
+                patch(self.FETCH_IMAGE, side_effect=TimeoutError("still no logo")) as fetch_image:
+            run_seed()
+        urls = [call.args[0] for call in fetch_image.call_args_list]
+        self.assertEqual(len(urls), 2)
+        self.assertIn("linear.app", urls[0])  # waited longest, so it goes first
+        self.assertIn("ramp.com", urls[1])
+        ramp = Company.objects.get(name="Ramp")
+        self.assertGreater(ramp.brand_tint_tried_at, now - timedelta(minutes=1))  # tried again: next retry in a week
+
+    @override_settings(SEED_IMPORT_SECONDS=0)
+    def test_zero_seconds_skips_all_network_work(self):
+        with patch(self.FETCH_JOBS) as fetch_jobs, patch(self.FETCH_IMAGE) as fetch_image:
+            out, _ = run_seed()
+        fetch_jobs.assert_not_called()
+        fetch_image.assert_not_called()
+        self.assertIn("Seed complete", out)
+
+
+class SeedTimeLimitSettingTests(TestCase):
+    def test_time_limit_comes_from_an_environment_variable_with_a_safe_default(self):
+        from config.settings import env_seconds
+
+        for value, expected in [(None, 30), ("", 30), ("12.5", 12.5), ("0", 0), ("abc", 30), ("-5", 30)]:
+            env = {} if value is None else {"SEED_IMPORT_SECONDS": value}
+            with patch.dict(os.environ, env, clear=True):
+                self.assertEqual(env_seconds("SEED_IMPORT_SECONDS", default=30), expected, value)

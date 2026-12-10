@@ -1,0 +1,162 @@
+# "Refresh startups" (issue #108): every morning, find new startups that are hiring and refresh everyone's jobs.
+#
+# What it does, for staging and for production separately:
+#   1. Asks the site which version of our code it runs (/health/) and uses exactly that version, so it always
+#      matches that site's database (production is only updated on purpose).
+#   2. `scout_companies`: finds young startups (YC's directory of hiring companies + the AI's web search for new
+#      seed / Series A rounds), checks each one has open business roles (on a job board we can read, or on its own
+#      careers page, which the AI reads in an invisible browser and our code checks), and adds it.
+#   3. `import_jobs`: refreshes the jobs of every company (new jobs added, filled jobs closed; careers pages are only
+#      re-read by the AI when they changed).
+#   4. `pick_brand_tints`: picks the logo colour for new companies.
+# The log of each run (Actions tab -> "Refresh startups" -> a run) lists every startup added or skipped, and why.
+#
+# One-time setup (repo Settings -> Secrets and variables -> Actions -> New repository secret):
+#   STAGING_DATABASE_URL     the staging database address from Neon (same value as DATABASE_URL in Render's staging service)
+#   PRODUCTION_DATABASE_URL  the production database address from Neon
+#   OPENROUTER_API_KEY       the OpenRouter key (without it the scout still runs, using YC's data only)
+# A site whose database secret is missing is skipped (not an error). README, "Startup scout", has click-by-click steps.
+#
+# Run it by hand: Actions -> "Refresh startups" -> "Run workflow".
+name: Refresh startups
+
+on:
+  schedule:
+    - cron: "0 11 * * *"   # every day at 11:00 UTC (6am in New Haven)
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "How many startups to check (production; staging does a third). Each takes a few seconds."
+        default: "60"
+      sites:
+        description: "Which sites"
+        type: choice
+        options: [both, staging, production]
+        default: both
+
+permissions:
+  contents: read
+
+# Never run two refreshes of the same site at once.
+concurrency:
+  group: refresh-startups
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash   # with "pipefail": a failing command in a pipe fails the step
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          # Staging and production each have their own database, so each does its own searches. Staging only needs
+          # enough to show it working; production does the real daily search (the AI's cost is per search).
+          - site: staging
+            url: https://funky-lobsters-staging.onrender.com
+            topics: 1
+            share: 3     # a third of the startups per run
+          - site: production
+            url: https://funky-lobsters.onrender.com
+            topics: 2
+            share: 1
+    steps:
+      - name: Check this site is set up
+        id: setup
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          WANTED: ${{ github.event.inputs.sites || 'both' }}
+        run: |
+          if [ "$WANTED" != "both" ] && [ "$WANTED" != "${{ matrix.site }}" ]; then
+            echo "Skipping ${{ matrix.site }} (this run is for $WANTED only)."
+            echo "run=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${{ matrix.site }}" = "staging" ]; then url="$STAGING_DATABASE_URL"; else url="$PRODUCTION_DATABASE_URL"; fi
+          if [ -z "$url" ]; then
+            echo "::notice::Skipping ${{ matrix.site }}: the ${{ matrix.site == 'staging' && 'STAGING' || 'PRODUCTION' }}_DATABASE_URL secret is not set. See README, 'Startup scout'."
+            echo "run=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=yes" >> "$GITHUB_OUTPUT"
+
+      - name: Find the code version the site runs
+        if: steps.setup.outputs.run == 'yes'
+        id: version
+        run: |
+          # Free Render sites sleep; the first request wakes them (can take a minute).
+          for i in $(seq 1 6); do
+            commit=$(curl -s -m 90 "${{ matrix.url }}/health/" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null || true)
+            if [ -n "$commit" ]; then break; fi
+            echo "attempt $i: ${{ matrix.site }} not answering yet"; sleep 15
+          done
+          if [ -z "$commit" ]; then echo "::error::${{ matrix.site }} didn't answer /health/."; exit 1; fi
+          echo "${{ matrix.site }} runs $commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.run == 'yes'
+        with:
+          fetch-depth: 0
+      - name: Use that version
+        if: steps.setup.outputs.run == 'yes'
+        run: git checkout --quiet "${{ steps.version.outputs.commit }}"
+
+      - uses: actions/setup-python@v5
+        if: steps.setup.outputs.run == 'yes'
+        with:
+          python-version: "3.13"
+          cache: pip
+      - if: steps.setup.outputs.run == 'yes'
+        run: |
+          pip install -r requirements.txt
+          # The invisible browser for careers pages that need JavaScript (versions with the page reader only).
+          if [ -f requirements-scout.txt ]; then
+            # Without the browser the scout still works (plain page downloads), so a failed install isn't fatal.
+            { pip install -r requirements-scout.txt && python -m playwright install --with-deps chromium; } \
+              || echo "::warning::The invisible browser couldn't be installed; careers pages use plain downloads today."
+          fi
+
+      - name: Find new startups and refresh jobs
+        if: steps.setup.outputs.run == 'yes'
+        env:
+          DATABASE_URL: ${{ matrix.site == 'staging' && secrets.STAGING_DATABASE_URL || secrets.PRODUCTION_DATABASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LIMIT: ${{ github.event.inputs.limit || '60' }}
+        run: |
+          # Only used to start Django for these commands (no website is served here), so a throwaway value is fine.
+          export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          if python manage.py migrate --check > /dev/null 2>&1; then :; else
+            echo "::warning::Couldn't use the ${{ matrix.site }} database (not reachable, or not on this code version yet); skipping."; exit 0
+          fi
+          case "$LIMIT" in ''|*[!0-9]*) echo "::warning::'$LIMIT' isn't a number; using 60."; LIMIT=60 ;; esac
+          LIMIT=$(( 10#$LIMIT ))   # "08" means 8 (not an octal number)
+          site_limit=$(( LIMIT / ${{ matrix.share }} )); [ "$site_limit" -ge 1 ] || site_limit=1
+          scout_status=0
+          if python manage.py help scout_companies > /dev/null 2>&1; then
+            # A scout crash must not stop the job refresh below, but it does turn this run red at the end.
+            python manage.py scout_companies --limit "$site_limit" --topics "${{ matrix.topics }}" \
+              | tee scout.log || scout_status=$?
+          else
+            echo "::notice::${{ matrix.site }} runs a version without the scout yet; only refreshing jobs."
+          fi
+          python manage.py import_jobs
+          python manage.py pick_brand_tints || true
+          if [ "$scout_status" -ne 0 ]; then echo "::error::The scout failed (exit $scout_status); see its log above."; exit "$scout_status"; fi
+
+      - name: Summary
+        if: always() && steps.setup.outputs.run == 'yes'
+        run: |
+          {
+            echo "### Refresh startups: ${{ matrix.site }}"
+            echo ""
+            echo "- Code version: \`${{ steps.version.outputs.commit }}\`"
+            if [ -f scout.log ]; then
+              echo "- $(tail -n 1 scout.log)"; echo ""; echo '```'
+              grep -m 50 '^+ ' scout.log || echo "(no new startups today)"   # first 50; finding none is fine
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

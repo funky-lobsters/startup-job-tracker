@@ -244,6 +244,8 @@ input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [t
   background: var(--p-white);
 }
 .topbar .wordmark { font-size: 20px; }
+/* 44px-tall touch areas for the small text links (#96); the negative margin keeps the bar's height. */
+.topbar .wordmark, .topbar .text-link { padding: 14px 0; margin: -14px 0; }
 .topbar-actions { display: flex; align-items: center; gap: 14px; }
 .topbar-actions > * { flex: none; }  /* never squeeze the buttons */
 .topbar-actions form { margin: 0; }
@@ -378,6 +380,8 @@ article.message { background: var(--p-well); border-color: var(--p-border); padd
   letter-spacing: -0.03em;
   color: var(--p-ink);
 }
+/* No usable logo (none, broken, or Google's placeholder globe): the letter on the company's house colour (#96). */
+.logo-tile:not(:has(img)) { background: var(--initial-tint, var(--p-tint-fallback)); }
 .logo-30 { --size: 30px; }
 .logo-36 { --size: 36px; }
 .logo-44 { --size: 44px; }
@@ -440,9 +444,12 @@ article > header.tinted { border-bottom-color: transparent; }
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
+  /* One spacing rhythm (issue #128): every item in a group is --float-gap apart (the links; Log in and Sign up, or
+     Profile and Log out); the three groups (wordmark, links, account) are twice that apart. Gaps, not margins. */
+  --float-gap: 24px;
   display: flex;
   align-items: center;
-  gap: 40px;
+  gap: calc(2 * var(--float-gap));
   padding: 8px 8px 8px 20px;
   background: var(--p-white);
   border-radius: var(--p-radius-card);
@@ -450,10 +457,10 @@ article > header.tinted { border-bottom-color: transparent; }
   white-space: nowrap;
 }
 .float-nav .wordmark { font-size: 20px; }
-.float-links { display: flex; gap: 24px; }
+.float-links { display: flex; align-items: center; gap: var(--float-gap); }
 .float-links a, .float-login { color: var(--p-ink); font: 500 14px var(--p-font); text-decoration: none; }
 .float-links a:hover, .float-login:hover { text-decoration: underline; }
-.float-account { display: flex; align-items: center; gap: 16px; }
+.float-account { display: flex; align-items: center; gap: var(--float-gap); }
 .float-account form { margin: 0; }
 .float-account > * { flex: none; }
 .float-account .button-small { padding: 9px 14px; }
@@ -515,7 +522,10 @@ article > header.tinted { border-bottom-color: transparent; }
   color: var(--p-ink);
 }
 .search-well button { width: auto; margin: 0; padding: 17px 26px; border-radius: 12px; font-size: 15px; }
-.role-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+/* Role chips: small separate pills that fit their text (#96). Pico styles any role="group" as one joined bar
+   (stretched buttons, square inner corners), so undo that here. */
+.role-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: auto; margin: 16px 0 0; box-shadow: none; }
+.role-chips[role="group"] > .chip { flex: none; margin: 0; border-radius: 999px; }
 
 /* "Hiring now" ticker: a slow, endless sideways scroll (pure CSS). Pauses on hover; stands still for reduced motion. */
 .ticker {
@@ -571,6 +581,7 @@ article > header.tinted { border-bottom-color: transparent; }
 }
 .ticker-tile img { position: absolute; width: 22px; height: 22px; object-fit: contain; }
 .ticker-tile .logo-initial { font-size: 15px; }
+.ticker-tile.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }  /* no logo: as .logo-tile (#96) */
 .ticker-name { font: 600 15px var(--p-font-display); }
 .ticker-count { font: 500 13px var(--p-font); color: var(--p-green); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
@@ -610,8 +621,7 @@ article > header.tinted { border-bottom-color: transparent; }
   .home-sheet { padding: 48px 32px calc(var(--p-tabbar-height) + 40px); }
   .hero-title { font-size: 64px; }
   .job-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .float-links { display: none; }  /* the tab bar at the bottom has the menu */
-  .float-nav { gap: 24px; }
+  .float-links { display: none; }  /* the tab bar at the bottom has the menu; the same gaps as on laptops */
 }
 
 /* Phone: smaller photo, white menu bar, centred headline, latest jobs as a simple list. */
@@ -645,12 +655,13 @@ article > header.tinted { border-bottom-color: transparent; }
   .ticker-count { font-size: 12px; }
   .latest { margin-top: 28px; }
   .section-head h2 { font-size: 22px; }
-  .section-head a { font-size: 14px; }
+  .section-head a { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; }  /* touch area (#96) */
   .job-cards { grid-template-columns: 1fr; gap: 0; }
   .job-card { flex-direction: row; align-items: center; gap: 12px; padding: 10px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--p-border); overflow: visible; }
   .job-card:hover { border-color: var(--p-border); }
   .job-card-top { padding: 0; width: 44px; height: 44px; flex: none; border-radius: 11px; justify-content: center; }
   .job-card-top .logo-tile { --size: 30px; box-shadow: none; background: transparent; }
+  .job-card-top.tinted:not(:has(img)) { background: var(--initial-tint, var(--tint)); }  /* no logo: the letter on its house colour (#96) */
   .job-card-company { display: none; }
   .job-card-body { padding: 0; gap: 2px; min-width: 0; }
   .job-card-body h3 { font: 600 15px/1.25 var(--p-font-display); letter-spacing: -0.01em; }
@@ -659,8 +670,13 @@ article > header.tinted { border-bottom-color: transparent; }
 }
 
 /* ---- 11. Job list (issue #75) ----------------------------------------------------------------------- */
-/* New York photo band across the main column only (the sidebar is not pushed down), white sheet over it. */
-.list-photo { height: 240px; background: #7F95B0 var(--photo) center 55% / cover no-repeat; }
+/* Photo band across the main column only (the sidebar is not pushed down), white sheet over it. Jobs started it (#75);
+   since #92 every page has one (templates/includes/page_photo.html, photos chosen in core/photos.py). The background
+   colour (set per photo) shows while the photo loads; the photo is cropped to fill the band like background-size: cover. */
+.page-photo { height: 240px; overflow: hidden; background: #7F95B0; }
+.page-photo img { display: block; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: center 55%; }
+/* Other pages: the usual page, inside a white sheet rising over the photo (same 28px corners and overlap as Jobs). */
+.photo-sheet > .page { padding-top: 32px; }
 .list-sheet { display: flex; flex-direction: column; gap: 16px; padding: 32px 36px 28px; }
 .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 .list-head h1 { margin: 0; font-size: 48px; line-height: 1; letter-spacing: -0.045em; }
@@ -747,9 +763,11 @@ article > header.tinted { border-bottom-color: transparent; }
 }
 @media (max-width: 1023px) {
   .list-sheet { padding: 28px 20px calc(var(--p-tabbar-height) + 32px); }
+  .photo-sheet > .page { padding-top: 28px; }
 }
 @media (max-width: 640px) {
-  .list-photo { height: 160px; background-image: var(--photo-small); }
+  .page-photo { height: 160px; }  /* shorter on phones; the 1200px copy is picked in page_photo.html */
+  .photo-sheet > .page { padding-top: 24px; }
   .list-sheet { padding: 24px 12px calc(var(--p-tabbar-height) + 28px); gap: 12px; }
   .list-head h1 { font-size: 32px; }
   .filter-groups { gap: 8px 10px; }
@@ -1016,6 +1034,37 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .refresh-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; color: var(--p-grey); }
 .refresh-form .button-outline { padding: 8px 14px; font-size: 14px; }
 
+/* Logged out, For you and Saved jobs (issue #129): a "log in or sign up" banner, example picks, a picture of the board. */
+.login-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin: 0 0 8px;
+  padding: 22px 24px;
+  border-radius: var(--p-radius-card);
+  background: #E8EEF6;
+}
+.login-banner h2 { margin: 0 0 4px; font-size: 22px; line-height: 1.15; letter-spacing: -0.02em; }
+.login-banner p { margin: 0; font-size: 15px; color: var(--p-body); }
+.login-banner .button-outline { width: auto; padding: 11px 16px; }
+.example-picks .page-sub { margin: -6px 0 14px; font-size: 14px; }
+.example-pick .tag { margin-bottom: 6px; }
+.board-preview { margin: 0 0 12px; padding: 0; list-style: none; flex-wrap: wrap; overflow: visible; scroll-snap-type: none; }
+.board-preview .column { min-height: 0; list-style: none; }
+.board-preview .column > header h3 { margin: 0; font-size: inherit; letter-spacing: 0; }
+.board-preview .column p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--p-body); }
+.board-preview-arrow { color: var(--p-grey); }
+@media (max-width: 1023px) { .board-preview .column { flex: 1 1 calc(50% - 6px); } }  /* tablets: two by two */
+@media (max-width: 640px) {
+  .login-banner { padding: 18px; }
+  .login-banner .button-row { width: 100%; }
+  .login-banner .button-row a { flex: 1 1 0; }
+  .board-preview .column { flex: 1 1 100%; }  /* phones: the four steps stacked, no sideways swiping */
+  .board-preview-arrow { display: none; }
+}
+
 /* Profile: a readable column; the two "preferred" lists are chips you can pick several of. */
 .profile-form { max-width: 680px; }
 .chip-fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; padding: 0; border: 0; }
@@ -1026,6 +1075,7 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .auth-card h1 { margin: 0 0 6px; font-size: 36px; line-height: 1; letter-spacing: -0.04em; }
 .auth-card .page-sub { margin-bottom: 24px; font-size: 15px; }
 .auth-switch { margin: 16px 0 0; font-size: 15px; }
+.auth-switch a { display: inline-block; padding: 13px 0; margin: -13px 0; }  /* 44px touch area, same layout (#96) */
 
 @media (max-width: 1023px) {
   .company-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1068,7 +1118,14 @@ fieldset.filter-group > legend { float: left; margin: 0 2px 0 0; padding: 0; }
 .back-link { margin: 0 0 16px; font-size: 14px; }
 .back-link a { color: var(--p-grey); text-decoration: none; }
 .back-link a:hover { color: var(--p-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Phones: small text links get a 44px-tall touch area (#96): "← All jobs", the company's website link. */
+@media (max-width: 640px) {
+  .back-link { margin: -12px 0 4px; }  /* same spacing as before: the taller link takes up the difference */
+  .back-link a, .facts-foot a, .company-facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
+  .company-facts dd:has(a) { margin: -10px 0; }
+}
 .tag-industry { background: #E8EEF6; color: var(--p-blue); }
+.tag-yc { background: #FFF1E8; color: #B3480B; }  /* Y Combinator startups (issue #108) */
 .result-count { margin: 4px 0 10px; }
 
 /* Industry chips: their own row in the filter panel (jobs and companies), like Levels.fyi's split by industry. */
@@ -1117,6 +1174,8 @@ fieldset.filter-industry > legend { float: left; margin-right: 6px; }
 .head-actions .button-outline { width: auto; white-space: nowrap; margin: 0; }
 .head-actions .save-form { margin: 0; }
 .job-page:has(.job-head) { padding: 28px 32px 56px; }
+/* #92: inside the white sheet under a photo, the job page needs no second bordered card (no frame-in-a-frame). */
+.photo-sheet .job-page, .photo-sheet .job-page:has(.job-head) { border: 0; padding: 0 0 56px; }
 
 /* Key facts in a row of boxes (Wellfound). */
 .fact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0 0 32px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); overflow: hidden; }
@@ -1156,6 +1215,7 @@ fieldset.filter-industry > legend { float: left; margin-right: 6px; }
 .progress-track { display: block; height: 8px; border-radius: 99px; background: var(--p-well); overflow: hidden; }
 .progress-fill { display: block; height: 100%; border-radius: 99px; background: var(--p-blue); }
 .cover-hint { margin: 0 0 20px; font-size: 14px; color: var(--p-grey); }
+.ai-read-hint { margin: 12px 0 0; font-size: 14px; color: var(--p-grey); }  /* jobs the AI read from a careers page (#108) */
 .profile-form.profile-grid { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .profile-box { margin: 0; padding: 24px; border: 1px solid var(--p-border); border-radius: var(--p-radius-card); box-shadow: none; }
 .profile-box h2 { margin: 0 0 16px; font-size: 22px; line-height: 1.1; letter-spacing: -0.025em; }
@@ -1272,6 +1332,9 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .ask-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 13px; color: var(--p-grey); }
 .ask-examples .tag { font-weight: 400; }
 .ask-card button { display: inline-flex; align-items: center; gap: 8px; }
+.ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.ask-actions button { margin: 0; }
+.ask-skip { padding: 10px 4px; color: var(--p-grey); font-size: 15px; } /* "Skip for now" after sign-up (#131) */
 .ask-note { margin: 12px 0 0; font-size: 13px; color: var(--p-grey); }
 .understood { margin-top: 20px; }
 .understood-head { display: flex; justify-content: space-between; align-items: center; }
@@ -1280,20 +1343,6 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .understood-head .text-link { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; padding: 6px 10px; border: 0; background: none; color: var(--p-blue); font-size: 14px; }
 .about-quote { margin: 14px 0 8px; padding: 0 0 0 14px; border-left: 3px solid var(--p-blue); font-size: 18px; line-height: 1.5; color: var(--p-body); }
 .understood-sub { margin: 0 0 16px; font-size: 14px; color: var(--p-grey); }
-.search-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
-.search-chip { display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 4px 4px 4px 14px; border-radius: 99px; background: var(--p-well); font-size: 15px; font-weight: 500; list-style: none; }
-.search-chip.chip-role { background: #E8EEF6; color: var(--p-blue); }
-.search-chip.chip-industry { background: #E6F4EC; color: #12693A; }
-.search-chip.chip-stage { background: #FFF2D8; color: #7F4E00; }
-.search-chip form { margin: 0; }
-.search-chip button { width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 13px; line-height: 1; opacity: .65; }
-.search-chip button:hover { background: rgba(0,0,0,.06); opacity: 1; }
-.add-more > summary { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
-.add-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 14px; }
-.add-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
-.add-form label { margin: 0; font-size: 13px; color: var(--p-grey); }
-.add-form select, .add-form input { margin: 4px 0 0; }
-.add-form .button-outline { width: auto; margin: 0; padding: 10px 14px; }
 .view-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
 .view-tabs a { padding: 8px 14px; border-radius: 99px; color: var(--p-grey); font-weight: 600; font-size: 15px; text-decoration: none; }
 .view-tabs a span { font-weight: 400; }
@@ -1301,14 +1350,92 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .view-tabs a:not([aria-current]):hover { background: var(--p-well); color: var(--p-ink); }
 .view-tabs .view-tabs-edit { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--p-blue); font-weight: 500; }
 .personalise-hint { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; padding: 12px 16px; border-radius: var(--p-radius); background: #E8EEF6; font-size: 15px; }
+.personalise-hint .icon { flex: none; }
+.home-sheet .personalise-hint { margin: 0 0 20px; } /* the same banner at the top of Home (#131) */
 .match-line { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--p-green); }
 .match-you { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -14px 0 24px; font-size: 14px; font-weight: 600; color: var(--p-green); }
 @media (max-width: 640px) {
   .ask-card { padding: 18px; }
   .ask-title { font-size: 21px; }
-  .add-grid { grid-template-columns: minmax(0, 1fr); }
   .view-tabs .view-tabs-edit { margin-left: 0; }
 }
 
 /* After Save, the page comes back to the same job (#job-<id>, issue #116); leave a little room above it. */
 .job[id^="job-"] { scroll-margin-top: 24px; }
+
+/* ---- 18. Jobs page pages (issue #99): Previous · 1 … 4 5 6 … 11 · Next, under the list ------------------------- */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 20px 0 0; }
+.pager .pager-step { width: auto; padding: 9px 16px; font-size: 14px; }
+/* "nav .pager-…" beats Pico's own nav list spacing (negative margins and padding on nav ol / li / a). */
+nav.pager .pager-numbers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+nav.pager .pager-numbers li { margin: 0; padding: 0; list-style: none; }
+nav.pager .pager-numbers .chip { min-width: 40px; margin: 0; justify-content: center; padding: 8px 10px; }
+nav.pager .pager-step { margin: 0; }
+.pager-gap { color: var(--p-grey); padding: 0 2px; }
+.pager-where { display: none; font-size: 14px; color: var(--p-grey); }
+.pager-summary { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--p-grey); }
+@media (max-width: 640px) {
+  .pager { justify-content: space-between; }
+  nav.pager .pager-numbers { display: none; }
+  .pager-where { display: inline; }
+}
+
+/* ---- 19. Saved jobs badge: how many jobs you saved, next to "Saved jobs" in the menu ---------------------------- */
+.nav-badge {
+  display: inline-grid; place-items: center;
+  min-width: 20px; height: 20px; padding: 0 6px; margin-left: auto;
+  border-radius: 999px; background: var(--p-blue); color: var(--p-white);
+  font: 600 12px/1 var(--p-font); font-variant-numeric: tabular-nums;
+}
+.float-links .nav-badge { margin-left: 6px; }
+.tab-icon { position: relative; display: inline-flex; }
+.tabbar .nav-badge { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+
+/* ---- 20. My search: toggle chips (profiles/edit.html + profiles/_toggle_group.html) ----------------------------- */
+/* One block per group (Role, Industry, Stage, City, Keywords), every option visible as a chip you tap to switch on or
+   off. Picked = filled in the group's colour (role blue, industry green, stage amber, city and keywords grey) with a
+   tick; not picked = white with an outline. Phones: label above the chips, 44px tap targets. */
+.toggle-groups { margin: 4px 0 0; }
+.toggle-group { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--p-border); }
+.toggle-group:first-child { padding-top: 6px; border-top: 0; }
+.toggle-group:last-child { padding-bottom: 0; }
+.toggle-label { margin: 0; padding-top: 11px; font: 600 14px/1.2 var(--p-font); letter-spacing: 0; color: var(--p-grey); }
+.toggle-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.toggle-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.toggle-chips li { margin: 0; padding: 0; list-style: none; }
+.toggle-form { margin: 0; }
+.toggle-group { --toggle-bg: var(--p-well); --toggle-fg: var(--p-ink); --toggle-line: #AEB5BE; }
+.toggle-role { --toggle-bg: #E8EEF6; --toggle-fg: var(--p-blue); --toggle-line: #8FA9C9; }
+.toggle-industry { --toggle-bg: #E6F4EC; --toggle-fg: #12693A; --toggle-line: #86C29F; }
+.toggle-stage { --toggle-bg: #FFF2D8; --toggle-fg: #7F4E00; --toggle-line: #E0B25C; }
+button.toggle-chip {
+  display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 40px; margin: 0; padding: 8px 14px;
+  border: 1px solid var(--p-border-strong); border-radius: 999px; background: var(--p-white); color: var(--p-ink);
+  font: 500 14px/1.2 var(--p-font); white-space: nowrap; cursor: pointer; box-shadow: none;
+}
+.toggle-chip:hover { border-color: var(--toggle-line); background: var(--p-white); color: var(--p-ink); }
+.toggle-chip[aria-pressed="true"], .toggle-chip.toggle-typed { border-color: var(--toggle-line); background: var(--toggle-bg); color: var(--toggle-fg); }
+.toggle-chip[aria-pressed="true"] { padding-left: 10px; }
+.toggle-chip[aria-pressed="true"]:hover, .toggle-chip.toggle-typed:hover { border-color: var(--toggle-fg); background: var(--toggle-bg); color: var(--toggle-fg); }
+.toggle-chip .icon { flex: none; }
+.toggle-chip.toggle-typed { padding-right: 12px; }
+.toggle-x { font-size: 12px; opacity: .65; }
+.toggle-typed:hover .toggle-x { opacity: 1; }
+/* While a tap is being saved (the script sets data-busy, not aria-busy, which gets Pico's spinner), other taps wait. */
+#toggle-groups[data-busy] { cursor: progress; }
+#toggle-groups[data-busy] > * { pointer-events: none; }
+/* Belt and braces: never let Pico's aria-busy spinner become a cell of the label | chips grid. */
+.toggle-group[aria-busy="true"]::before, #toggle-groups[aria-busy="true"]::before { content: none; display: none; }
+/* City and keywords: a pill-shaped text box; Enter adds. The small "Add" button is there for touch and screen readers. */
+.toggle-add { display: flex; align-items: center; gap: 6px; flex: 1 1 18rem; max-width: 24rem; margin: 0; }
+.toggle-add input[type="text"] { flex: 1 1 auto; min-width: 0; height: 40px; margin: 0; padding: 8px 16px; border-radius: 999px; font-size: 16px; }
+button.toggle-add-button { flex: none; width: auto; height: 40px; margin: 0; padding: 0 16px; border: 1px solid var(--p-border-strong); border-radius: 999px; background: var(--p-white); color: var(--p-ink); font: 600 14px/1 var(--p-font); }
+button.toggle-add-button:hover { background: var(--p-well); border-color: var(--p-border-strong); color: var(--p-ink); }
+.toggle-full { margin: 0; font-size: 13px; color: var(--p-grey); }
+@media (max-width: 640px) {
+  .toggle-group { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .toggle-label { padding-top: 0; }
+  button.toggle-chip { min-height: 44px; }
+  .toggle-add { flex-basis: 100%; max-width: none; }
+  .toggle-add input[type="text"], button.toggle-add-button { height: 44px; }
+}
