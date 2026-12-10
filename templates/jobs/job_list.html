@@ -125,7 +125,7 @@
               {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
               {% if job.company.yc_label %}<span class="tag tag-yc">{{ job.company.yc_label }}</span>{% endif %}
               <span class="tag">{{ job.get_role_type_display }}</span>
-              <span class="tag" title="{{ job.location }}">{{ job.location }}</span>
+              <span class="tag" title="{{ job.location }}">{{ job.location|short_location }}</span>
             </div>
             <time class="job-row-date" datetime="{{ job.posted_date|date:'Y-m-d' }}" title="{{ job.posted_date|date:'M j, Y' }}">{{ job.posted_date|posted_ago }}</time>
             {% include "includes/save_button.html" with job=job %}

@@ -9,6 +9,10 @@ most jobs, so the filter now works with places:
 - A location that names no known city (e.g. "Hyderabad", "Europe (Remote)") still gets a place of its own, made from
   its first part, so no job disappears from the filter.
 
+`short_location` (issue #149) turns the same raw text into a short label for job lists: "San Francisco + 2 more · Remote"
+instead of "San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States". Only the display
+changes; the stored text, the job's own page and the filter keep the full location.
+
 Pure functions, no database: the view calls them on the jobs it already loaded.
 """
 
@@ -120,3 +124,60 @@ def resolve_place(value, option_keys):
         if key != REMOTE[0] and key in option_keys:
             return key
     return REMOTE[0] if REMOTE[0] in places and REMOTE[0] in option_keys else ""
+
+
+# A location this short, naming at most one place and no list, is shown as written (minus "(HQ)"-style notes).
+SHORT_LABEL_MAX = 30
+_LIST_SEPARATOR = re.compile(r"[;/|]|\s+or\s+", re.IGNORECASE)
+
+
+def _places_in_reading_order(text):
+    """([place labels except Remote], is it remote?), in reading order.
+
+    A bare code written as "state, country" ("CA, US", "DL, IN") is a region, not a city: it is left out when the text
+    names another place ("CA, US / San Francisco, CA, US" -> San Francisco; "DL, IN / Delhi, IN" -> Delhi). Other bare
+    codes ("SG", "SF", "NYC") still count but go after the spelled-out places, so the label leads with a readable name.
+    """
+    places = places_in(text)
+    lowered = text.lower()
+    patterns = {key: pattern for key, _, pattern in _PATTERNS}
+
+    def position(key, label):
+        match = patterns[key].search(text) if key in patterns else None  # "New-York" gets a known key, no match
+        if match:
+            return match.start()
+        found = lowered.find(label.lower())
+        return found if found >= 0 else len(text)
+
+    def is_code(label):
+        return bool(re.fullmatch(r"[A-Z]{2,3}", label))
+
+    def is_region(label):  # "CA, US": a code at the start of a piece, followed by a comma
+        return is_code(label) and bool(re.search(rf"(?:^|[;/|])\s*{label}\s*,", text))
+
+    others = [(key, label) for key, label in places.items() if key != REMOTE[0]]
+    kept = [item for item in others if not is_region(item[1])] or others
+    kept.sort(key=lambda item: (is_code(item[1]), position(*item)))
+    return [label for _, label in kept], REMOTE[0] in places
+
+
+def short_location(location):
+    """A short, clean label for a job's location on lists (issue #149). Examples:
+
+    "New York, NY" -> unchanged · "New York, NY (HQ) (Remote)" -> "New York, NY · Remote"
+    "Paris, IDF, FR / Paris, Île-de-France, FR" -> "Paris" · "San Francisco, CA, US / Remote (US)" -> "San Francisco · Remote"
+    "San Francisco, CA, New York, NY, Portland, OR, or Remote within ..." -> "San Francisco + 2 more · Remote"
+    """
+    text = " ".join((location or "").split())
+    if not text:
+        return ""
+    cities, remote = _places_in_reading_order(text)
+    remote_note = " · Remote" if remote else ""
+    if not cities:  # "Remote (US)", "Hybrid", "—": as written if short, else just "Remote"
+        return text if len(text) <= SHORT_LABEL_MAX or not remote else REMOTE[1]
+    if len(cities) == 1:
+        plain = re.sub(r"\s*\([^)]*\)", "", text).strip(" ,")  # drop "(HQ)", "(Remote)"...
+        if plain and len(plain) <= SHORT_LABEL_MAX and not _LIST_SEPARATOR.search(plain):
+            return plain + ("" if re.search(r"\bremote\b", plain, re.IGNORECASE) else remote_note)
+        return cities[0] + remote_note
+    return f"{cities[0]} + {len(cities) - 1} more{remote_note}"

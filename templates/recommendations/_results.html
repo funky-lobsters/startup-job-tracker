@@ -1,4 +1,5 @@
 {# The part of "For you" that the background update replaces. Used by list.html and by the update view. #}
+{% load prospect %}
 {% if needs_profile %}
   <div class="empty-card" id="needs-profile">
     <p>Tell us what you&rsquo;re looking for first, in a sentence or two, so we know what to pick for you.</p>
@@ -28,7 +29,7 @@
         </div>
         <div class="pick-body">
           <h2 class="job-row-title"><a href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h2>
-          <p class="job-row-company">{{ job.company.name }} · {{ job.location }} · {{ job.get_role_type_display }}</p>
+          <p class="job-row-company">{{ job.company.name }} · {{ job.location|short_location }} · {{ job.get_role_type_display }}</p>
           <p class="pick-reason"><span class="pick-why">Why it fits:</span> {{ reason }}</p>
         </div>
         <a class="button-primary button-small pick-apply" href="{{ job.apply_url }}" target="_blank" rel="noopener noreferrer" role="button">Apply<span class="visually-hidden"> (opens in a new tab)</span></a>

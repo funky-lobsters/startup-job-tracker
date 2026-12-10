@@ -110,7 +110,7 @@
               <div class="job-card-body">
                 <h3><a class="stretched" href="{% url 'jobs:detail' job.pk %}">{{ job.title }}</a></h3>
                 <div class="job-card-meta">
-                  <span><span class="only-phone">{{ job.company.name }} · </span>{{ job.location }} · <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time></span>
+                  <span><span class="only-phone">{{ job.company.name }} · </span>{{ job.location|short_location }} · <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time></span>
                   {% include "includes/save_button.html" with job=job %}
                 </div>
               </div>

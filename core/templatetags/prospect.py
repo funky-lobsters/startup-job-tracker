@@ -4,6 +4,8 @@ from django import template
 from django.utils import timezone
 from django.utils.html import format_html
 
+from jobs.locations import short_location as _short_location
+
 register = template.Library()
 
 # Simple 24x24 line icons, from the design handoff (design/design_handoff_prospect_redesign, `ic` and `navDef`).
@@ -23,6 +25,16 @@ ICONS = {
     "profile": "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
     "logout": "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
 }
+
+
+@register.filter
+def short_location(location):
+    """A job's location, short and clean for lists: "San Francisco + 2 more · Remote" (issue #149, jobs/locations.py).
+    Display only, so an unexpected location can never break a page: it is then shown as written."""
+    try:
+        return _short_location(location)
+    except Exception:
+        return location or ""
 
 
 @register.filter
