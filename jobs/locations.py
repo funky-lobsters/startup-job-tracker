@@ -40,6 +40,11 @@ REMOTE = ("remote", "Remote")
 _PATTERNS = [(key, label, re.compile(pattern, re.IGNORECASE)) for key, label, pattern in KNOWN_PLACES]
 _LABELS = {key: label for key, label, _ in KNOWN_PLACES} | {REMOTE[0]: REMOTE[1]}
 
+# Words that describe the work arrangement, not a place, so they never become a dropdown option (issue #132).
+_NEVER_PLACES = {
+    "hybrid", "on-site", "onsite", "in-office", "office", "full-time", "part-time", "na", "tbd", "anywhere",
+}
+
 
 def _slug(text):
     """Address key for a place: "São Paulo" -> "sao-paulo". Empty for text with no letters or digits ("—")."""
@@ -54,12 +59,17 @@ def _fallback_place(part):
     if not base or re.search(r"\bremote\b", base, re.IGNORECASE):
         return None
     key = _slug(base)
-    return (key, base) if key and key != REMOTE[0] else None
+    return (key, base) if key and key != REMOTE[0] and key not in _NEVER_PLACES else None
 
 
 def places_in(location):
     """The places a location belongs to, as {key: label}. Empty only for text with no usable place ("—")."""
     text = location or ""
+    # "N/A" (not applicable) is one token, not two places "N" and "A" (issue #132).
+    text = re.sub(r"\bn\s*/\s*a\b", " ", text, flags=re.IGNORECASE)
+    # "Bend, OR or Boise, ID": a two-letter state before " or " is not the word "or" (issue #132),
+    # so split there first; the remaining pieces are split as usual below.
+    text = re.sub(r",\s*([A-Z]{2})\s+or\s+", r", \1; ", text)
     found = {key: label for key, label, pattern in _PATTERNS if pattern.search(text)}
     if re.search(r"\bremote\b", text, re.IGNORECASE):
         found[REMOTE[0]] = REMOTE[1]
