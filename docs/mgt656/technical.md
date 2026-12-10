@@ -123,19 +123,35 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   stage); filter Jobs by **Strategy** to see roles like Founder's Associate or Chief of Staff at seed-stage startups. On
   GitHub: Actions → **Refresh startups** → the latest run's Summary lists the startups it added.
 
+### 8. End-to-end browser tests and accessibility checks in CI
+- **What:** Playwright drives a real Chromium through the site on a throwaway test server with made-up jobs, at phone
+  (375px) and laptop (1280px) size: every public page, the filters (role chips, location, search, Clear), a job's
+  Apply link, then a full student journey (sign up, save a job and stay in place, move it on the Tracker, set up the
+  profile, open For you, log out). On every page it also checks that nothing scrolls sideways, that the browser logs
+  no errors, and that axe-core finds **no serious or critical accessibility problems**. Outside websites are blocked,
+  the AI key is blank, and the graded A/B page is never opened. These checks came out of the Dec 6 bug hunt, which
+  found #116 and #117 by hand; we confirmed the tests fail when the #116 fix is removed.
+- **Files / PRs:** `e2e/e2e_flows.py`, `requirements-e2e.txt`, the `e2e` job in `.github/workflows/checks.yml`; issue #125.
+- **See it working:** open any pull request: the **Checks / e2e** line at the bottom (about 2 minutes). Locally: README,
+  "End-to-end browser tests".
+
 ## Testing strategy
 
-- **Where:** Django's test runner (`python manage.py test`), run by CI on every pull request. Tests use a throwaway SQLite
-  database, so they need no internet and no real database.
+- **Where, at two levels:** fast tests with Django's test runner (`python manage.py test`, ~630 tests in about a minute),
+  and slower end-to-end tests in a real browser (item 8, `python manage.py test e2e --pattern="e2e_*.py"`). CI runs
+  both on every pull request. Both use a throwaway SQLite database, so they need no real database.
 - **What we test:**
   - Each page's behaviour through Django's test client: status codes, what the page shows, login requirements.
   - The graded A/B page in detail: impressions and clicks counted once per visitor, 50/50 assignment, traffic source taken
     from the first visit's `Referer`, and the `/stats` JSON including `preferred`.
   - The AI feature's parsing and safety rules: unknown, duplicate or extra job ids dropped; bad JSON and timeouts handled.
   - The health check's ok and database-error cases (the database error is simulated).
+  - In the browser (item 8): the main student journey end to end, every control on the Jobs page, and on every page at
+    phone and laptop size: no sideways scrolling, no browser errors, no serious accessibility problems (axe-core).
 - **What we mock:** OpenRouter. Tests replace the network call with a fake answer, and the settings blank the API key during
   tests, so a test can never reach the real AI. Job boards, YC and startup websites are replaced by a fake web (saved
   sample feeds and made-up pages), including "too many requests" answers. No test sends email or calls other outside services.
 - **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
   by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
-  staging), and the look of pages in a real browser (checked by hand on phone and desktop).
+  staging), and whether pages *look* right (layout breakage and accessibility are tested automatically, but colours, spacing and
+  overall design are judged by eye on phone and desktop).
