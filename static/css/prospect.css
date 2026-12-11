@@ -1353,6 +1353,9 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .personalise-hint .icon { flex: none; }
 .home-sheet .personalise-hint { margin: 0 0 20px; } /* the same banner at the top of Home (#131) */
 .match-line { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--p-green); }
+/* Laptops: the job's tags already say why it matches (green, with a tick), so the separate line is hidden there. */
+@media (min-width: 900px) { .job-row .match-line { display: none; } }
+.tag.tag-match { gap: 3px; background: #E6F4EC; color: var(--p-green); font-weight: 600; }
 .match-you { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -14px 0 24px; font-size: 14px; font-weight: 600; color: var(--p-green); }
 @media (max-width: 640px) {
   .ask-card { padding: 18px; }

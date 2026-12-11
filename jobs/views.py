@@ -13,7 +13,7 @@ from tracker.models import SavedJob
 
 from . import glance as at_a_glance
 from .matching import GOOD_MATCH, match, rank
-from .locations import place_options, places_in, resolve_place
+from .locations import dropdown_options, place_options, places_in, resolve_place
 from .models import Company, Job
 
 
@@ -146,6 +146,10 @@ def job_list(request):
     else:
         rows = [(job, match(job, profile)[1]) for job in jobs]
     match_count = sum(1 for job, _ in rows if match(job, profile)[0] >= GOOD_MATCH) if profile else 0
+    # Each row also gets the reasons without the city, for the one-line "✓ Strategy · Fintech" on phones: the
+    # city is already on the card (Dec 11 UX check). On laptops the matching tags are highlighted instead.
+    places = {place.lower() for place in profile.location_list()} if profile else set()
+    rows = [(job, reasons, [r for r in reasons if r.lower() not in places]) for job, reasons in rows]
     page = Paginator(rows, JOBS_PER_PAGE).get_page(request.GET.get("page"))  # not a number: page 1; too big: last
 
     return render(request, "jobs/job_list.html", {
@@ -160,7 +164,7 @@ def job_list(request):
         "role_choices": Job.RoleType.choices,
         "stage_choices": Company.Stage.choices,
         "industry_choices": industry_choices,
-        "locations": locations,
+        "locations": dropdown_options(locations, selected=location),
         "selected": {"q": q, "roles": roles, "stages": stages, "industries": industries, "location": location},
         "filters_active": bool(q or roles or stages or industries or location),
         "back": list_address(request),  # job links carry it, so "← All jobs" comes back to this list (#130)

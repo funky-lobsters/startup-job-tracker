@@ -11,6 +11,14 @@ class SignUpForm(BaseUserCreationForm):
         model = User
         fields = ("email",)
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # One short hint instead of Django's four default rules (Dec 11 UX check). The rules still apply: a password
+        # that breaks one gets a clear error message under the field.
+        self.fields["password1"].help_text = "At least 8 characters, not a common password."
+        self.fields["password2"].label = "Confirm password"
+        self.fields["password2"].help_text = ""
+
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
         if User.objects.filter(email__iexact=email).exists():

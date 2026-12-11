@@ -375,7 +375,7 @@ class MatchingTests(TestCase):
     def test_reasons(self):
         score, reasons = match(self.best, self.profile)
         self.assertEqual(reasons, ["Product", "Fintech", "Seed", "New York", "equity"])
-        self.assertEqual(score, 3 + 3 + 2 + 2 + 1)
+        self.assertEqual(score, 3 + 3 + 3 + 2 + 1)
         self.assertEqual(match(self.mid, self.profile)[1], ["Product", "Remote"])
         self.assertEqual(match(self.none, self.profile), (0, []))
 
@@ -387,11 +387,16 @@ class MatchingTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("jobs:list"))
         self.assertEqual(response.context["view"], "for-you")
-        self.assertEqual([job for job, _ in response.context["rows"]], [self.best, self.mid, self.none])
-        self.assertContains(response, "Matches you: Product · Fintech · Seed · New York · equity")
+        self.assertEqual([job for job, *_ in response.context["rows"]], [self.best, self.mid, self.none])
+        # Phones: one short line without the city (it's on the card); laptops: the matching tags are green.
+        self.assertContains(response, "Product · Fintech · Seed · equity</p>")
+        self.assertContains(response, 'title="Matches your search: Product · Fintech · Seed · New York · equity"')
+        self.assertNotContains(response, "Matches you:")
+        self.assertContains(response, 'class="tag tag-industry tag-match"')
+        self.assertEqual(response.content.decode().count("tag-match"), 4 + 2)  # best: industry, stage, role, city; mid: role, Remote
         self.assertContains(response, "2 matches")
         all_jobs = self.client.get(reverse("jobs:list") + "?view=all")
-        self.assertEqual([job for job, _ in all_jobs.context["rows"]], [self.none, self.mid, self.best])  # newest first
+        self.assertEqual([job for job, *_ in all_jobs.context["rows"]], [self.none, self.mid, self.best])  # newest first
         self.assertContains(all_jobs, 'name="view" value="all"')  # filters keep the All jobs view
 
     def test_without_a_search_the_jobs_page_invites_you(self):
@@ -401,6 +406,18 @@ class MatchingTests(TestCase):
         self.assertEqual(response.context["view"], "all")
         self.assertContains(response, "Tell us what you&rsquo;re looking for")
         self.assertNotContains(response, "Matches you")
+        self.assertNotContains(response, "tag-match")
+
+    def test_early_stage_beats_a_big_company_that_only_shares_the_city(self):
+        # Dec 11 UX check: with Seed picked, a seed-stage job in another city ranks above a Series B+ one in New York.
+        big = Company.objects.create(name="Bigfin", industry="fintech", stage="series_b_plus")
+        city_only = Job.objects.create(company=big, title="Product Ops", role_type="product", location="New York, NY",
+                                       posted_date=date(2026, 11, 9), apply_url="https://x.example/big")
+        seed = Company.objects.create(name="Seedfin", industry="fintech", stage="seed")
+        stage_only = Job.objects.create(company=seed, title="Product Associate", role_type="product",
+                                        location="Austin, TX", posted_date=date(2026, 11, 8), apply_url="https://x.example/s")
+        ranked = [job for job, _, _ in rank([city_only, stage_only], self.profile)]
+        self.assertEqual(ranked, [stage_only, city_only])
 
     def test_job_page_says_how_it_matches(self):
         self.client.force_login(self.user)

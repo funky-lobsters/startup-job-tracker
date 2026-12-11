@@ -4,12 +4,14 @@ The AI reads the person's sentence once (profiles/understand.py); after that, ra
 AI call: each job gets points for what it has in common with their preferences, and the reasons are shown
 ("Matches: Product · Fintech · New York"). So the board stays instant, cheap and explainable.
 
-Points: role type 3, industry 3, stage 2, location 2, each keyword found in the job 1 (at most 2).
+Points: role type 3, industry 3, stage 3, location 2, each keyword found in the job 1 (at most 2).
+Stage counts as much as role and industry (Dec 11 UX check): someone who picks Seed or Series A should see
+early-stage jobs before a big Series B+ company that only shares their city.
 """
 
 import re
 
-WEIGHTS = {"role": 3, "industry": 3, "stage": 2, "location": 2, "keyword": 1}
+WEIGHTS = {"role": 3, "industry": 3, "stage": 3, "location": 2, "keyword": 1}
 GOOD_MATCH = 5  # e.g. role + location, or role + industry: counted as a "match" on the Jobs page
 MAX_KEYWORD_HITS = 2
 

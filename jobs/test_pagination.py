@@ -35,7 +35,7 @@ class JobsPaginationTests(TestCase):
     url = reverse("jobs:list")
 
     def titles(self, response):
-        return [job.title for job, _ in response.context["rows"]]
+        return [job.title for job, *_ in response.context["rows"]]
 
     def link(self, response, rel):
         """The query parameters of the pager's Previous/Next link, as a dict of lists."""
