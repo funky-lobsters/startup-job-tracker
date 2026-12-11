@@ -1356,6 +1356,7 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 /* Laptops: the job's tags already say why it matches (green, with a tick), so the separate line is hidden there. */
 @media (min-width: 900px) { .job-row .match-line { display: none; } }
 .tag.tag-match { gap: 3px; background: #E6F4EC; color: var(--p-green); font-weight: 600; }
+.tag.tag-match .icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }  /* tick beside the word, also in block tags */
 .match-you { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -14px 0 24px; font-size: 14px; font-weight: 600; color: var(--p-green); }
 @media (max-width: 640px) {
   .ask-card { padding: 18px; }
