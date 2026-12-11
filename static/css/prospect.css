@@ -226,12 +226,10 @@ input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [t
 }
 .wordmark:hover { color: var(--p-ink); text-decoration: none; }
 
-.app { min-height: 100vh; }
+.app { position: relative; min-height: 100vh; }  /* the floating menu (.float-nav) is placed against it */
 .app-main { min-width: 0; }
 .page { max-width: 1120px; padding: 24px 16px calc(var(--p-tabbar-height) + 32px); }
 
-/* The sidebar is hidden on phones and tablets. */
-.sidebar { display: none; }
 
 /* Top bar (phones and tablets) */
 .topbar {
@@ -313,26 +311,10 @@ input:not([type="checkbox"], [type="radio"], [type="range"], [type="submit"], [t
 .nav-item[aria-current="page"] { background: var(--p-white); color: var(--p-blue); }
 
 @media (min-width: 1024px) {
-  .app { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
-  .sidebar {
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 24px 14px;
-    background: var(--p-well);
-    border-right: 1px solid var(--p-border);
-  }
-  .sidebar .wordmark { padding: 0 10px 22px; }
-  .side-nav { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-  .side-account { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
-  .side-account form { margin: 0; }
-  .side-account .button-primary { margin-top: 8px; }
-  .topbar, .tabbar { display: none; }
-  .page { padding: 40px 48px 64px; }
+  /* Laptops: the floating menu at the top has the links, so no tab bar. Pages are centred under it (Dec 11). */
+  .tabbar { display: none; }
+  .page { padding: 40px 48px 64px; margin: 0 auto; }
+  .app-main > .sheet { max-width: 1280px; margin-left: auto; margin-right: auto; }
 }
 
 @media (max-width: 640px) {
@@ -460,6 +442,12 @@ article > header.tinted { border-bottom-color: transparent; }
 .float-links { display: flex; align-items: center; gap: var(--float-gap); }
 .float-links a, .float-login { color: var(--p-ink); font: 500 14px var(--p-font); text-decoration: none; }
 .float-links a:hover, .float-login:hover { text-decoration: underline; }
+.float-links a[aria-current="page"] { color: var(--p-blue); font-weight: 600; }  /* the page you're on */
+.float-account .icon-button[aria-current="page"] { border-color: var(--p-blue); color: var(--p-blue); }
+/* Very small phones (320px): tighter gaps so Prospect, Log in and Sign up all fit inside the white bar. */
+@media (max-width: 360px) { .float-nav { --float-gap: 12px; } }
+/* A page without a photo band (e.g. "page not found"): leave room for the floating menu above its content. */
+.app-main > :first-child:not(.page-photo) { padding-top: 104px; }
 .float-account { display: flex; align-items: center; gap: var(--float-gap); }
 .float-account form { margin: 0; }
 .float-account > * { flex: none; }
@@ -636,7 +624,6 @@ article > header.tinted { border-bottom-color: transparent; }
     padding: 8px 8px 8px 16px;
     border-radius: 14px;
   }
-  .float-login { display: none; }
   .home-sheet { padding: 28px 16px calc(var(--p-tabbar-height) + 32px); }
   .hero-title { font-size: 38px; line-height: 0.98; letter-spacing: -0.045em; }
   .hero-intro { font-size: 16px; margin: 14px 0 20px; }
@@ -766,7 +753,8 @@ article > header.tinted { border-bottom-color: transparent; }
   .photo-sheet > .page { padding-top: 28px; }
 }
 @media (max-width: 640px) {
-  .page-photo { height: 160px; }  /* shorter on phones; the 1200px copy is picked in page_photo.html */
+  .page-photo { height: 160px; }
+  .app-main > :first-child:not(.page-photo) { padding-top: 84px; }  /* shorter on phones; the 1200px copy is picked in page_photo.html */
   .photo-sheet > .page { padding-top: 24px; }
   .list-sheet { padding: 24px 12px calc(var(--p-tabbar-height) + 28px); gap: 12px; }
   .list-head h1 { font-size: 32px; }
@@ -1353,6 +1341,10 @@ article > header.profile-head { margin: 0 0 28px; padding: 0; background: none; 
 .personalise-hint .icon { flex: none; }
 .home-sheet .personalise-hint { margin: 0 0 20px; } /* the same banner at the top of Home (#131) */
 .match-line { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--p-green); }
+/* Laptops: the job's tags already say why it matches (green, with a tick), so the separate line is hidden there. */
+@media (min-width: 900px) { .job-row .match-line { display: none; } }
+.tag.tag-match { gap: 3px; background: #E6F4EC; color: var(--p-green); font-weight: 600; }
+.tag.tag-match .icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }  /* tick beside the word, also in block tags */
 .match-you { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -14px 0 24px; font-size: 14px; font-weight: 600; color: var(--p-green); }
 @media (max-width: 640px) {
   .ask-card { padding: 18px; }

@@ -1,0 +1,28 @@
+{% load prospect %}
+{% comment %}
+  The site's one menu (Dec 11 UX check): a white bar floating over the top of every page, the same as Home's (#74, #128).
+  Before, Home had this bar and every other page a grey sidebar, so the whole layout jumped on the first click.
+  Laptops show the links; phones and tablets show the wordmark and account buttons, and the tab bar at the bottom
+  (includes/tabbar.html) has the links. The wordmark is the Home link. Same items, same order everywhere (NAV_ITEMS).
+{% endcomment %}
+<header class="float-nav">
+  <a class="wordmark" href="{% url 'home' %}">Prospect</a>
+  <nav class="float-links" aria-label="Main menu">
+    {% saved_jobs_count as saved_count %}
+    {% for section, label, url_name in nav_items %}{% if section != "home" %}
+      <a href="{% url url_name %}"{% if nav_section == section %} aria-current="page"{% endif %}>{{ label }}{% if section == "tracker" and saved_count %}<span class="nav-badge"><span class="visually-hidden">: </span>{{ saved_count }}</span>{% endif %}</a>
+    {% endif %}{% endfor %}
+  </nav>
+  <div class="float-account">
+    {% if user.is_authenticated %}
+      <a class="icon-button" href="{% url 'profiles:edit' %}"{% if nav_section == "profile" %} aria-current="page"{% endif %} aria-label="Profile">{% icon "profile" 20 %}</a>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="icon-button" aria-label="Log out">{% icon "logout" 20 %}</button>
+      </form>
+    {% else %}
+      <a class="text-link float-login" href="{% url 'login' %}">Log in</a>
+      <a class="button-primary button-small" href="{% url 'signup' %}">Sign up</a>
+    {% endif %}
+  </div>
+</header>

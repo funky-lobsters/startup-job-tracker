@@ -23,7 +23,7 @@
       <div class="profile-head-text">
         <p class="company-name"><a href="{% url 'jobs:company_detail' job.company.pk %}">{{ job.company.name }}</a>{% if job.company.description %}<span class="company-oneliner"> · {{ job.company.description }}</span>{% endif %}</p>
         <h1>{{ job.title }}</h1>
-        <p class="job-posted">{% if job.source == "website" %}First seen{% else %}Posted{% endif %} <time datetime="{{ job.posted_date|date:'Y-m-d' }}">{{ job.posted_date|posted_ago }}</time> · {{ job.posted_date|date:"M j, Y" }}</p>
+        <p class="job-posted">{% if job.source == "website" %}First seen{% else %}Posted{% endif %} {% with ago=job.posted_date|posted_ago %}<time datetime="{{ job.posted_date|date:'Y-m-d' }}" title="{{ job.posted_date|date:'M j, Y' }}">{{ ago }}</time>{# the full date only when "ago" is relative, so it's never said twice ("Oct 12 · Oct 12, 2026") #}{% if "ago" in ago or ago == "today" or ago == "yesterday" %} · {{ job.posted_date|date:"M j, Y" }}{% endif %}{% endwith %}</p>
       </div>
       <div class="job-actions head-actions" aria-label="Apply or save">
         {% include "includes/save_job_button.html" with job=job %}

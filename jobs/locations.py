@@ -113,6 +113,31 @@ def place_options(location_counts):
     return [(key, labels[key], totals[key]) for key in ordered]
 
 
+# Countries, regions and bare codes are not useful as a "where do I want to work" city (Dec 11 UX check): the
+# dropdown showed "US", "U.S.A", "United States", "IN", "DL", "North America"... They stay searchable (the search box
+# looks in the location too) and old links to them still work; they're just not offered in the dropdown.
+_NOT_CITIES = {
+    "us", "usa", "u-s-a", "u-s", "united-states", "united-states-of-america", "north-america", "americas", "europe",
+    "emea", "apac", "latam", "asia", "uk", "united-kingdom", "germany", "india", "spain", "france", "canada",
+    "south-korea", "japan", "australia", "brazil", "mexico", "netherlands", "ireland", "global", "worldwide",
+}
+# A place that isn't one of our known cities needs this many open jobs to get its own dropdown entry, so one-off
+# suburbs ("Orange", "Sandy") don't make the list 60 lines long. Remote and the known cities are always there.
+DROPDOWN_MIN_JOBS = 3
+
+
+def dropdown_options(options, selected=""):
+    """The places worth offering in the Location dropdown, from place_options(): the known cities and Remote, other
+    real places with at least DROPDOWN_MIN_JOBS open jobs, and whatever place is selected right now."""
+    def keep(key, label, count):
+        if key == selected or key == REMOTE[0] or key in _LABELS:
+            return True
+        if key in _NOT_CITIES or re.fullmatch(r"[A-Z]{2,3}|[A-Z]\.[A-Z]\.(?:[A-Z]\.?)?", label):
+            return False
+        return count >= DROPDOWN_MIN_JOBS
+    return [option for option in options if keep(*option)]
+
+
 def resolve_place(value, option_keys):
     """The place key for an address value, or "". Accepts a key ("new-york") or, for old links, raw text
     ("New York, NY"), which is mapped to its first city (or Remote). Unknown values are ignored."""

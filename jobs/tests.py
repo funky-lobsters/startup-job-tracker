@@ -887,7 +887,7 @@ class LocationPlaceFilterTests(TestCase):
             make_job(title, company=f"Co {title}", location=location)
 
     def titles(self, query):
-        return sorted(job.title for job, _ in self.client.get("/jobs/" + query).context["rows"])
+        return sorted(job.title for job, *_ in self.client.get("/jobs/" + query).context["rows"])
 
     def test_new_york_finds_every_spelling(self):
         self.assertEqual(self.titles("?location=new-york"),

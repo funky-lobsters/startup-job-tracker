@@ -107,25 +107,28 @@
 
     {% if jobs %}
       <div class="job-rows">
-        {% for job, reasons in rows %}
+        {% for job, reasons, short_reasons in rows %}
           <article class="job job-row" id="job-{{ job.pk }}">
             <div class="job-row-logo tinted" style="--tint: {{ job.company.tint }}">
               {% include "includes/logo.html" with company=job.company size=44 %}
             </div>
             <div class="job-row-main">
               <h2 class="job-row-title"><a class="stretched" href="{% url 'jobs:detail' job.pk %}?back={{ back|urlencode:'' }}">{{ job.title }}</a></h2>
-              {% if reasons %}<p class="match-line">{% icon "check" 14 %} Matches you: {{ reasons|join:" · " }}</p>{% endif %}
+              {% if short_reasons %}<p class="match-line" title="Matches your search: {{ reasons|join:' · ' }}">{% icon "check" 14 %} {{ short_reasons|join:" · " }}</p>{% endif %}
               <p class="job-row-company">
                 <a class="company-link" href="{% url 'jobs:company_detail' job.company.pk %}">{{ job.company.name }}</a>{% if job.company.description %} · {{ job.company.description }}{% endif %}
                 <span class="job-row-date-inline"> · {{ job.posted_date|posted_ago }}</span>
               </p>
             </div>
             <div class="tags job-row-tags">
-              {% if job.company.industry %}<span class="tag tag-industry">{{ job.company.get_industry_display }}</span>{% endif %}
-              {% if job.company.stage %}<span class="tag">{{ job.company.get_stage_display }}</span>{% endif %}
+              {# Tags that match my search are green with a tick (Dec 11 UX check), instead of a separate sentence. #}
+              {% with industry=job.company.get_industry_display stage=job.company.get_stage_display role=job.get_role_type_display %}
+              {% if job.company.industry %}<span class="tag tag-industry{% if industry in reasons %} tag-match{% endif %}">{% if industry in reasons %}{% icon "check" 12 %} {% endif %}{{ industry }}</span>{% endif %}
+              {% if job.company.stage %}<span class="tag{% if stage in reasons %} tag-match{% endif %}">{% if stage in reasons %}{% icon "check" 12 %} {% endif %}{{ stage }}</span>{% endif %}
               {% if job.company.yc_label %}<span class="tag tag-yc">{{ job.company.yc_label }}</span>{% endif %}
-              <span class="tag">{{ job.get_role_type_display }}</span>
-              <span class="tag" title="{{ job.location }}">{{ job.location|short_location }}</span>
+              <span class="tag{% if role in reasons %} tag-match{% endif %}">{% if role in reasons %}{% icon "check" 12 %} {% endif %}{{ role }}</span>
+              <span class="tag{% if reasons|length > short_reasons|length %} tag-match{% endif %}" title="{{ job.location }}">{% if reasons|length > short_reasons|length %}{% icon "check" 12 %} {% endif %}{{ job.location|short_location }}</span>
+              {% endwith %}
             </div>
             <time class="job-row-date" datetime="{{ job.posted_date|date:'Y-m-d' }}" title="{{ job.posted_date|date:'M j, Y' }}">{{ job.posted_date|posted_ago }}</time>
             {% include "includes/save_button.html" with job=job %}

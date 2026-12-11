@@ -76,14 +76,28 @@ class ThemeAndNavigationTests(TestCase):
         # Old-style /favicon.ico requests (bots, some browsers) go to the PNG instead of a 404.
         self.assertRedirects(self.client.get("/favicon.ico"), "/static/img/favicon-32.png", fetch_redirect_response=False)
 
-    def test_menu_has_five_items_in_sidebar_and_tab_bar(self):
+    def test_menu_has_five_items_in_top_menu_and_tab_bar(self):
         self.client.force_login(self.user)
         html = self.client.get(reverse("jobs:list")).content.decode()
         for name in ["home", "jobs:list", "jobs:company_list", "recommendations:list", "tracker:list"]:
-            # once in the laptop sidebar, once in the phone tab bar
+            # once in the floating top menu (Home = the wordmark), once in the phone tab bar
             self.assertGreaterEqual(html.count(f'href="{reverse(name)}"'), 2, name)
-        self.assertIn('class="sidebar"', html)
+        self.assertIn('<header class="float-nav">', html)
         self.assertIn('class="tabbar"', html)
+        self.assertNotIn('class="sidebar"', html)  # Dec 11: one menu everywhere, no sidebar
+
+    def test_every_page_uses_the_same_floating_menu_as_home(self):
+        """Dec 11 UX check: the layout no longer jumps from Home's top bar to a sidebar on the first click."""
+        self.client.force_login(self.user)
+        def menu(path):
+            html = self.client.get(path, follow=True).content.decode()
+            return re.sub(r'\s+aria-current="page"|name="csrfmiddlewaretoken" value="[^"]+"', "",
+                          html.split('<header class="float-nav">', 1)[1].split("</header>", 1)[0])
+        home = menu(reverse("home"))
+        for path in [reverse("jobs:list"), reverse("jobs:company_list"), reverse("recommendations:list"),
+                     reverse("tracker:list"), reverse("profiles:edit"), "/no-such-page/"]:
+            with self.subTest(path=path):
+                self.assertEqual(menu(path), home)
 
     def test_current_page_is_highlighted(self):
         self.client.force_login(self.user)
@@ -96,8 +110,8 @@ class ThemeAndNavigationTests(TestCase):
             html = self.client.get(page).content.decode()
             current = re.findall(r'href="([^"]+)" aria-current="page"', html)
             self.assertEqual(set(current), {active_href}, page)
-            self.assertEqual(len(current), 2, page)  # sidebar and tab bar
-        # The home page has no sidebar (photo + floating menu, #74); its phone tab bar highlights Home.
+            self.assertEqual(len(current), 2, page)  # top menu and tab bar
+        # On Home the wordmark is the Home link (not highlighted); its phone tab bar highlights Home.
         html = self.client.get(reverse("home")).content.decode()
         self.assertEqual(re.findall(r'href="([^"]+)" aria-current="page"', html), [reverse("home")])
 
@@ -106,7 +120,7 @@ class ThemeAndNavigationTests(TestCase):
         html = self.client.get(reverse("jobs:list")).content.decode()
         self.assertIn(f'href="{reverse("profiles:edit")}"', html)
         self.assertIn(f'action="{reverse("logout")}"', html)
-        self.assertNotIn(f'href="{reverse("signup")}"', html.split('<main')[0].split('class="sidebar"')[1])
+        self.assertNotIn(f'href="{reverse("signup")}"', html.split('<main')[0].split('<header class="float-nav">')[1])
 
     def test_logged_out_menu_has_log_in_and_sign_up(self):
         html = self.client.get(reverse("jobs:company_list"), follow=True).content.decode()
@@ -131,11 +145,12 @@ class ThemeAndNavigationTests(TestCase):
                     self.client.force_login(self.user)
                 home = self.client.get(reverse("home")).content.decode()
                 other = self.client.get(reverse("jobs:list")).content.decode()
-                self.assertEqual(links(other, '<nav class="side-nav"'), expected)
-                # On Home the wordmark is the Home link, then the rest of the list.
-                wordmark = re.search(r'<header class="float-nav">\s*<a class="wordmark" href="([^"]+)"', home)
-                self.assertEqual(wordmark.group(1), reverse("home"))
-                self.assertEqual(links(home, '<nav class="float-links"'), expected[1:])
+                # Every page: the wordmark is the Home link, then the rest of the list (same as the phone tab bar).
+                for html in [home, other]:
+                    wordmark = re.search(r'<header class="float-nav">\s*<a class="wordmark" href="([^"]+)"', html)
+                    self.assertEqual(wordmark.group(1), reverse("home"))
+                    self.assertEqual(links(html, '<nav class="float-links"'), expected[1:])
+                self.assertEqual([href for href, _ in links(other, '<nav class="tabbar"')], [href for href, _ in expected])
 
     def test_log_out_button_works(self):
         self.client.force_login(self.user)

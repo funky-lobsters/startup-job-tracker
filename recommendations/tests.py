@@ -556,8 +556,9 @@ class CandidateJobsTests(RecommendationsTestCase):
     def test_best_matches_first_then_the_newest(self):
         candidates = self.candidates(6)
         self.assertEqual(set(candidates[:4]), set(self.matches.values()))
-        # Role and industry (3 points each) come before stage and location (2 points each).
-        self.assertEqual(set(candidates[:2]), {self.matches["role"], self.matches["industry"]})
+        # Role, industry and stage (3 points each, stage since the Dec 11 UX check) come before location (2 points).
+        self.assertEqual(set(candidates[:3]), {self.matches["role"], self.matches["industry"], self.matches["stage"]})
+        self.assertEqual(candidates[3], self.matches["location"])
         # Filled up with the newest jobs that don't match.
         self.assertEqual(candidates[4:], [self.newer[9], self.newer[8]])
 
