@@ -3,7 +3,7 @@
 
 {% comment %}
   Home page (issue #74), design direction 2a: the Golden Gate photo with a floating white menu, then a white sheet
-  with rounded top corners rising over the photo. No sidebar here; phones keep the bottom tab bar.
+  with rounded top corners rising over the photo. The floating menu is the same on every page (includes/top_nav.html).
 {% endcomment %}
 
 {% block body_class %}page-home{% endblock %}
@@ -20,28 +20,7 @@
 {% block shell %}
 <div class="home">
   <div class="home-photo">
-    <header class="float-nav">
-      <a class="wordmark" href="{% url 'home' %}">Prospect</a>
-      {# Same items, same order as every other page's menu (core/context_processors.py, issue #128); the wordmark is Home. #}
-      <nav class="float-links" aria-label="Main menu">
-        {% saved_jobs_count as saved_count %}
-        {% for section, label, url_name in nav_items %}{% if section != "home" %}
-          <a href="{% url url_name %}">{{ label }}{% if section == "tracker" and saved_count %}<span class="nav-badge"><span class="visually-hidden">: </span>{{ saved_count }}</span>{% endif %}</a>
-        {% endif %}{% endfor %}
-      </nav>
-      <div class="float-account">
-        {% if user.is_authenticated %}
-          <a class="icon-button" href="{% url 'profiles:edit' %}" aria-label="Profile">{% icon "profile" 20 %}</a>
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button type="submit" class="icon-button" aria-label="Log out">{% icon "logout" 20 %}</button>
-          </form>
-        {% else %}
-          <a class="text-link float-login" href="{% url 'login' %}">Log in</a>
-          <a class="button-primary button-small" href="{% url 'signup' %}">Sign up</a>
-        {% endif %}
-      </div>
-    </header>
+    {% include "includes/top_nav.html" %}
   </div>
 
   <main id="content" class="sheet home-sheet">

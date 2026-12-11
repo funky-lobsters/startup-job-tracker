@@ -307,7 +307,7 @@ class SavedJobsLabelTests(TrackerTestCase):
 
     def test_menu_says_saved_jobs_not_tracker(self):
         html = self.client.get(reverse("jobs:company_list")).content.decode()
-        sidebar = html.split('<nav class="side-nav"', 1)[1].split("</nav>", 1)[0]
+        sidebar = html.split('<nav class="float-links"', 1)[1].split("</nav>", 1)[0]  # the top menu (was a sidebar)
         tabbar = html.split('<nav class="tabbar"', 1)[1].split("</nav>", 1)[0]
         self.assertRegex(sidebar, rf'href="{reverse("tracker:list")}"[^>]*>.*?Saved jobs')
         self.assertNotIn("Tracker", sidebar + tabbar)
