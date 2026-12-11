@@ -444,6 +444,8 @@ article > header.tinted { border-bottom-color: transparent; }
 .float-links a:hover, .float-login:hover { text-decoration: underline; }
 .float-links a[aria-current="page"] { color: var(--p-blue); font-weight: 600; }  /* the page you're on */
 .float-account .icon-button[aria-current="page"] { border-color: var(--p-blue); color: var(--p-blue); }
+/* Very small phones (320px): tighter gaps so Prospect, Log in and Sign up all fit inside the white bar. */
+@media (max-width: 360px) { .float-nav { --float-gap: 12px; } }
 /* A page without a photo band (e.g. "page not found"): leave room for the floating menu above its content. */
 .app-main > :first-child:not(.page-photo) { padding-top: 104px; }
 .float-account { display: flex; align-items: center; gap: var(--float-gap); }
