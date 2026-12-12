@@ -2,17 +2,22 @@
 
 Team funky-lobsters · Staging: https://funky-lobsters-staging.onrender.com · Production: https://funky-lobsters.onrender.com
 
-Items are grouped by the categories in Kyle's requirements. This file grows each sprint; the final version is due with Sprint 4.
+Items are grouped by the categories in Kyle's requirements. **Our headline items** (the deepest work, each tested, live
+on production and built to handle failure) are **7** (the startup scout: AI web search plus outside data on a schedule),
+**5** (importing real job boards) together with **4** (structured AI output), and **8** (browser tests and accessibility
+checks in CI). Items 1–3 and 6 are supporting delivery and performance work.
 
 ## Delivery
 
 ### 1. CI: tests and secret scanning on every pull request, merge blocked on failure
 - **What:** GitHub Actions runs our Django tests and [Gitleaks](https://github.com/gitleaks/gitleaks) (scans the whole git
   history for leaked API keys or passwords) on every pull request and every push to `main`. Branch protection on `main`
-  requires both checks (`tests`, `secrets`) to pass before a PR can be merged.
+  requires `tests` and `secrets` to pass before a PR can be merged. A third check, `e2e` (item 8), also runs on every pull
+  request; it is not a required check yet.
 - **Files / PRs:** `.github/workflows/checks.yml`, `.gitleaks.toml`; issue #42, PR #47.
-- **See it working:** open any pull request and scroll to the bottom: "Checks / tests" and "Checks / secrets" with green ticks.
-  The Merge button stays disabled until both are green.
+- **See it working:** open any pull request and scroll to the bottom: "Checks / tests", "Checks / secrets" and
+  "Checks / e2e" with green ticks. The Merge button stays disabled until `tests` and `secrets` are green.
+- **Tested by:** not with unit tests; the workflow proves itself on every PR (all recent runs green).
 
 ### 2. CD: staging deploys automatically, production is promoted on purpose
 - **What:** two Render services from one `render.yaml` blueprint, each with its own Neon Postgres database. Every merge to
@@ -41,13 +46,16 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 ## AI
 
 ### 4. Structured LLM output that drives app behaviour
-- **What:** "Recommended for you" sends the user's profile and the open jobs to an LLM through OpenRouter (server-side only)
+- **What:** "Recommended for you" sends the user's profile (their one- or two-sentence search plus the preferences they
+  picked) and up to 100 best-matching open jobs (picked in `recommendations/candidates.py`) to an LLM through OpenRouter (server-side only)
   and asks for JSON that must follow a schema (`job_id` + one-sentence `reason`). The app checks every answer against the
   database: unknown or duplicate job ids are dropped, at most 5 are kept, and any failure (no key, timeout, bad JSON)
   shows a friendly message instead of an error page.
-- **Files / PRs:** `recommendations/ai.py`, `recommendations/views.py`, `templates/recommendations/list.html`;
-  issues #29 and #32, PR #40.
-- **See it working:** log in on staging, fill in your profile, click **For you**.
+- **Files / PRs:** `recommendations/ai.py`, `recommendations/candidates.py`, `recommendations/views.py`,
+  `templates/recommendations/list.html`, tests in `recommendations/tests.py` (64 tests, OpenRouter always faked);
+  issues #29, #32, #91 and #113, PRs #40, #114 and #151.
+- **See it working:** log in on staging, describe your search in a sentence on **Profile**, then click **For you**.
+  Logged out, For you explains what it does instead of a login wall (#129).
 
 ## Backend
 
@@ -59,7 +67,8 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   still import and the failed company's jobs are left untouched. This answers Kyle's Sprint 1 question: we get the
   fields we need, can tell when a listing goes stale, and send students to the original posting.
 - **Files / PRs:** `jobs/job_boards.py`, `jobs/management/commands/import_jobs.py`, `jobs/data/startups.csv`,
-  tests in `jobs/test_import_jobs.py` (saved sample feeds, never the real websites); issue #34.
+  tests in `jobs/test_import_jobs.py` (saved sample feeds, never the real websites); issue #34, PR #66;
+  seed runs the import: issue #67, PR #68.
 - **Runs by itself:** Render runs `manage.py seed` on every start, and seed now also loads `jobs/data/startups.csv` and
   runs the import (issue #67), so staging picks up new and closed jobs on each deploy or wake-up, and production at its
   next deploy. An import problem is only a warning and never stops the site from starting.
@@ -72,7 +81,7 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 ### 6. Measured performance: Jobs page pagination
 - **What:** the Jobs page shows 30 jobs at a time instead of every open job, with before/after timings below.
 - **Files / PRs:** `jobs/views.py` (`job_list`), `templates/jobs/job_list.html`, `templates/includes/logo.html`,
-  `static/css/prospect.css` (section 18, the pager), tests in `jobs/test_pagination.py`; issue #99.
+  `static/css/prospect.css` (section 18, the pager), tests in `jobs/test_pagination.py`; issue #99, PR #138.
 - **See it working:** open https://funky-lobsters-staging.onrender.com/jobs/, scroll to the bottom and click **Next**
   or a page number; pick a filter and see the page links keep it.
 - **Problem:** `/jobs/` drew every open job on one page (302 on staging on Dec 7), so each visit built and sent about half a
@@ -86,7 +95,7 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
 
   | Where | Before | After |
   |---|---|---|
-  | Staging (Render free plan + Neon), Dec 7, 6 warm requests | 1.09–1.31 s, 540 KB HTML (22 KB compressed) | 0.19–0.75 s, 70 KB HTML (Dec 10, 6 warm requests; production 0.19–0.28 s) |
+  | Staging (Render free plan + Neon), Dec 7, 6 warm requests | 1.09–1.31 s, 540 KB HTML (22 KB compressed) | 0.19–0.75 s, 70 KB HTML (Dec 10, 6 warm requests; production 0.19–0.28 s; re-measured Dec 11 from another network: 0.33–0.50 s, ~71 KB) |
   | Laptop, scratch SQLite copy with 330 jobs, median of 15 | 44 ms, 568 KB HTML | 7.5 ms, 64 KB HTML |
 
   Command used on staging (read-only):
@@ -100,7 +109,8 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   memory cache that empties whenever the site sleeps.
 - **Waking up (#69):** on Render, `seed` (including the job import over the network for every company with a careers
   page, and fetching logos to pick house colours for companies that don't have one yet) runs *before* the web server
-  starts, so the first visitor after a sleep waits for it on top of Render's own wake-up. Left for #69.
+  starts, so the first visitor after a sleep waits for it. Since #69 (PR #150) the import inside seed stops after
+  30 seconds, and the daily **Refresh startups** Action (item 7) does the full refresh instead.
 
 ### 7. AI web search + external data on a schedule: the startup scout
 - **What:** instead of a hand-made list, `python manage.py scout_companies` keeps finding young startups that are hiring.
@@ -112,13 +122,14 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   with its reason (admin → Scout leads). Startups without a job board get their own careers page read by the LLM
   (in an invisible browser, Playwright, in the daily Action): structured output of title / location / link per job, and
   our code keeps a job only if its title is really on the page and its link is one of the page's links; the LLM is only
-  called again when the page's fingerprint changes. A GitHub Action runs it every morning against staging and production, using the
+  called again when the page's fingerprint changes. A GitHub Action runs it once a day (scheduled for 6am New Haven time; GitHub sometimes starts scheduled runs hours
+  late) against staging and production, using the
   code version each site runs, and refreshes all jobs. It is polite (robots.txt, 2 s between YC pages, backs off on
   HTTP 429), and the import that runs at app start-up now has a 30-second budget (issue #69).
 - **Files / PRs:** `jobs/scout.py`, `jobs/scout_ai.py`, `jobs/page_reader.py` (careers pages), `jobs/job_boards.py` (YC board, polite downloads),
   `jobs/management/commands/scout_companies.py`, `.github/workflows/refresh-startups.yml`; tests in `jobs/test_scout.py`
   and `jobs/test_page_reader.py`;
-  issue #108.
+  issue #108, PRs #143 and #148; 30-second start-up budget: issue #69, PR #150.
 - **See it working:** on staging, **Companies** and **Jobs** show startups with an orange **YC W26**-style tag (and their
   stage); filter Jobs by **Strategy** to see roles like Founder's Associate or Chief of Staff at seed-stage startups. On
   GitHub: Actions → **Refresh startups** → the latest run's Summary lists the startups it added.
@@ -131,13 +142,13 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
   no errors, and that axe-core finds **no serious or critical accessibility problems**. Outside websites are blocked,
   the AI key is blank, and the graded A/B page is never opened. These checks came out of the Dec 6 bug hunt, which
   found #116 and #117 by hand; we confirmed the tests fail when the #116 fix is removed.
-- **Files / PRs:** `e2e/e2e_flows.py`, `requirements-e2e.txt`, the `e2e` job in `.github/workflows/checks.yml`; issue #125.
+- **Files / PRs:** `e2e/e2e_flows.py`, `requirements-e2e.txt`, the `e2e` job in `.github/workflows/checks.yml`; issue #125, PR #133.
 - **See it working:** open any pull request: the **Checks / e2e** line at the bottom (about 2 minutes). Locally: README,
   "End-to-end browser tests".
 
 ## Testing strategy
 
-- **Where, at two levels:** fast tests with Django's test runner (`python manage.py test`, ~630 tests in about a minute),
+- **Where, at two levels:** fast tests with Django's test runner (`python manage.py test`, ~670 tests in under two minutes),
   and slower end-to-end tests in a real browser (item 8, `python manage.py test e2e --pattern="e2e_*.py"`). CI runs
   both on every pull request. Both use a throwaway SQLite database, so they need no real database.
 - **What we test:**
@@ -146,12 +157,22 @@ Items are grouped by the categories in Kyle's requirements. This file grows each
     from the first visit's `Referer`, and the `/stats` JSON including `preferred`.
   - The AI feature's parsing and safety rules: unknown, duplicate or extra job ids dropped; bad JSON and timeouts handled.
   - The health check's ok and database-error cases (the database error is simulated).
+  - The job import and the startup scout, including the careers-page checks (`jobs/test_import_jobs.py`,
+    `jobs/test_scout.py`, `jobs/test_page_reader.py`), pagination and its fixed number of database queries
+    (`jobs/test_pagination.py`), and the seed command (`accounts/test_seed.py`).
+  - Accounts: password reset by email (`accounts/test_password_reset.py`, #118) and the wrong-password limit
+    (`accounts/test_login_limit.py`, #120).
   - In the browser (item 8): the main student journey end to end, every control on the Jobs page, and on every page at
     phone and laptop size: no sideways scrolling, no browser errors, no serious accessibility problems (axe-core).
 - **What we mock:** OpenRouter. Tests replace the network call with a fake answer, and the settings blank the API key during
   tests, so a test can never reach the real AI. Job boards, YC and startup websites are replaced by a fake web (saved
-  sample feeds and made-up pages), including "too many requests" answers. No test sends email or calls other outside services.
+  sample feeds and made-up pages), including "too many requests" answers. Email uses Django's in-memory test outbox, so
+  password-reset tests read the email without sending it. Logo downloads and the invisible browser used for careers pages
+  are replaced by fakes, and waits between downloads are skipped. In the browser tests (item 8), outside websites are
+  blocked and the AI key is blank.
 - **What we don't test automatically, and why:** the real OpenRouter model's answers (they vary and cost money; we check them
-  by hand on staging), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
+  by hand on staging), real web-search and careers-page results from the live AI (checked in each **Refresh startups** run
+  log), real email delivery through the email provider (checked by hand), the GitHub Actions workflows themselves (checked
+  by their green runs), Render and Neon themselves (checked after each deploy through `/health/` and by clicking through
   staging), and whether pages *look* right (layout breakage and accessibility are tested automatically, but colours, spacing and
   overall design are judged by eye on phone and desktop).
