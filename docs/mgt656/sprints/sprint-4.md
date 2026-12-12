@@ -12,8 +12,8 @@ on production before the A/B run.
 
 ## What shipped
 
-33 pull requests merged (Dec 3–11, plus this report's final update) and 40 issues closed (36 done; #52, #60, #93 and #98
-closed as not planned).
+34 pull requests merged (Dec 3–11, including this final report update) and 35 issues closed (31 done; #52, #60, #93 and
+#98 closed as not planned).
 
 - **A startup scout instead of a hand-made list** ([#108](https://github.com/funky-lobsters/startup-job-tracker/issues/108); PRs [#143](https://github.com/funky-lobsters/startup-job-tracker/pull/143), [#148](https://github.com/funky-lobsters/startup-job-tracker/pull/148)). Every morning a GitHub Action reads YC's directory of
   hiring startups and asks the AI (with web search) for startups that just raised a pre-seed, seed or Series A round.
@@ -24,7 +24,7 @@ closed as not planned).
 - **"For you" works and recommends real jobs** that fit the student's own description of their search
   ([#91](https://github.com/funky-lobsters/startup-job-tracker/issues/91), [#113](https://github.com/funky-lobsters/startup-job-tracker/issues/113); PRs [#151](https://github.com/funky-lobsters/startup-job-tracker/pull/151), [#114](https://github.com/funky-lobsters/startup-job-tracker/pull/114)), with one-tap edits to "My search" ([#140](https://github.com/funky-lobsters/startup-job-tracker/issues/140), PR [#142](https://github.com/funky-lobsters/startup-job-tracker/pull/142)) and a guided
   first step after sign-up ([#131](https://github.com/funky-lobsters/startup-job-tracker/issues/131), PR [#147](https://github.com/funky-lobsters/startup-job-tracker/pull/147)).
-- **Faster, clearer job pages:** 30 jobs per page, the Jobs page went from about 1.2 s and 540 KB to about 0.3 s and
+- **Faster, clearer job pages:** 30 jobs per page, the Jobs page went from about 1.2 s and 540 KB to about 0.3–0.7 s and
   70 KB ([#99](https://github.com/funky-lobsters/startup-job-tracker/issues/99), PR [#138](https://github.com/funky-lobsters/startup-job-tracker/pull/138)); "At a glance" AI summaries ([#111](https://github.com/funky-lobsters/startup-job-tracker/issues/111), PR [#112](https://github.com/funky-lobsters/startup-job-tracker/pull/112)); better role sorting with
   Finance, Growth / Marketing and Sales / BD ([#95](https://github.com/funky-lobsters/startup-job-tracker/issues/95), PR [#152](https://github.com/funky-lobsters/startup-job-tracker/pull/152)); an Industry filter and the mood-board design on
   every page ([#109](https://github.com/funky-lobsters/startup-job-tracker/issues/109), PR [#110](https://github.com/funky-lobsters/startup-job-tracker/pull/110); [#92](https://github.com/funky-lobsters/startup-job-tracker/issues/92), PRs [#156](https://github.com/funky-lobsters/startup-job-tracker/pull/156), [#157](https://github.com/funky-lobsters/startup-job-tracker/pull/157)).
@@ -39,8 +39,8 @@ closed as not planned).
 - **Accounts and reliability:** forgot password by email ([#118](https://github.com/funky-lobsters/startup-job-tracker/issues/118), PR [#124](https://github.com/funky-lobsters/startup-job-tracker/pull/124)), a limit on wrong-password attempts plus
   HSTS ([#120](https://github.com/funky-lobsters/startup-job-tracker/issues/120), PR [#123](https://github.com/funky-lobsters/startup-job-tracker/pull/123)), custom 404 / 500 pages ([#119](https://github.com/funky-lobsters/startup-job-tracker/issues/119), PR [#121](https://github.com/funky-lobsters/startup-job-tracker/pull/121)), and a 30-second limit on the job import when the site
   wakes up ([#69](https://github.com/funky-lobsters/startup-job-tracker/issues/69), PR [#150](https://github.com/funky-lobsters/startup-job-tracker/pull/150)).
-- **Technical challenge:** items 6 (measured performance), 7 (the scout: AI web search and outside data on a schedule)
-  and 8 (browser tests and accessibility checks in CI, [#125](https://github.com/funky-lobsters/startup-job-tracker/issues/125), PR [#133](https://github.com/funky-lobsters/startup-job-tracker/pull/133)) in [`technical.md`](../technical.md).
+- **Technical challenge:** this sprint added items 6 (measured performance), 7 (the scout: AI web search and outside data on a schedule)
+  and 8 (browser tests and accessibility checks in CI, [#125](https://github.com/funky-lobsters/startup-job-tracker/issues/125), PR [#133](https://github.com/funky-lobsters/startup-job-tracker/pull/133)) in [`technical.md`](../technical.md); our headline items there are 7, 5 + 4 and 8.
 
 Production runs `cb57938` (PR #164, our last code change) and stays on it through Kyle's A/B window; later commits
 only change this report and `technical.md`. `commit` on [`/health/`](https://funky-lobsters.onrender.com/health/) shows which build is live.
