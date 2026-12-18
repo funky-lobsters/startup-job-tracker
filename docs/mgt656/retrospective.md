@@ -1,6 +1,6 @@
 # Retrospective
 
-**Team:** funky-lobsters (Prospect, jobs at young startups for MBA students) · **Nov 3 to Dec 18, 2026**
+**Team:** funky-lobsters (Prospect, jobs at young startups for MBA students) · **Nov 5 to Dec 18, 2026**
 
 ## What went well
 
@@ -14,9 +14,10 @@
 
 ## What we would do differently
 
-- **Show it to real students earlier.** At our final presentation, classmates suggested our best idea yet: show the
-  Yale alumni who work at each startup and let students reach out to them. Showing it in Sprint 2 would have left time
-  to build it.
+- **Talk to customers before building.** We started from an idea we liked and built what we pictured. We should have
+  interviewed MBA students about their pain points first, tested rough versions with them, and run design sprints, not
+  just build sprints. The proof: at our final presentation, classmates suggested our best idea yet, showing the Yale
+  alumni who work at each startup so students can reach out to them. We could have heard that in week one.
 - **Put job quality first.** For a job board, trust matters most: every listing should be a real startup with a
   current posting before we add features.
 - **Fewer features, more polish.** Finish the few things students need most, rather than adding more near the end.
@@ -25,6 +26,12 @@
 
 - **From specs to the "why".** Once we explained the problem and who it was for, the agent proposed a better design
   than the one we had written.
-- **From trusting to checking.** We added a separate review agent plus a human "yes", phone and laptop screenshots
-  before approving anything visual, and AI answers in a fixed format our code checks.
+- **From human approvals to layered agent checks.** At first a teammate had to approve every pull request. Once we saw
+  how capable the agents were, a separate agent reviewed each one instead, with a human "yes" before merging, on top of
+  automated tests, a secrets scan, browser tests, and phone and laptop screenshots for anything visual. We kept several
+  independent checks and moved much faster.
+- **From one person's bottleneck to continuous delivery.** Early on, only one teammate could deploy production, because
+  Render's free plan allows one account, so every release waited on them. We added a **Deploy production** job in
+  GitHub (PR #107) that our agents could run themselves once staging checked out. Changes then flowed from merge to
+  staging to production without waiting on anyone.
 - **The agent became our project manager.** `/next` showed each of us what was waiting and what to do first.
