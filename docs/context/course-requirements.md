@@ -29,7 +29,11 @@ Rules for agents:
 - **Team nickname: `funky-lobsters` → A/B page at `/26fd193`, stats at `/26fd193/stats`.**
   Computed with `printf %s funky-lobsters | shasum` (never `echo`). Spelling confirmed from the course site.
 
-## Addendum from class: traffic source tracking (graded)
+## Addendum from class: traffic source tracking (DROPPED by Kyle, no longer graded)
+
+> **Update 2026-12-16:** Kyle has removed traffic-source tracking from the requirements (told to the team by Benjamin;
+> it is not in Kyle's repo). Only the A/B rules in Kyle's repo are graded now. Our page still records the source and
+> `/stats` still shows `sources`; extra keys are allowed, so we left the code as it is. Kept below as history.
 
 *Added by the team on 2026-11-04 from Kyle's announcement in class. It is not in Kyle's requirements repo yet. When Kyle adds it there, his version wins and this section should be updated or removed.*
 

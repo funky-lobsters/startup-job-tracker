@@ -30,7 +30,7 @@ Before doing any work, read these. They are the **locked-in source of truth**:
    Fetch the latest every session (works on laptops and in cloud sessions; `gh api` can't read it from the cloud):
    `curl -fsSL https://raw.githubusercontent.com/yale-mgt-656-fall-2026/project-requirements/main/README.md`
    It holds the course requirements, grading, A/B test page spec, report formats and deadlines. **It wins over every file in this repo.**
-2. `docs/context/course-requirements.md`: how to read Kyle's repo, our team's facts (A/B page address), and the "Addendum from class" (traffic source tracking, not yet in Kyle's repo)
+2. `docs/context/course-requirements.md`: how to read Kyle's repo, our team's facts (A/B page address), and the "Addendum from class" (traffic source tracking: dropped by Kyle on 2026-12-16, kept as history)
 3. `docs/context/course-sprints.md`: per-sprint "Done when" checklists (from the course site; don't change. If it disagrees with Kyle's repo, Kyle's repo wins)
 4. `docs/context/product-idea.md`: **our locked-in product decisions** (what we build and for whom)
 
@@ -153,8 +153,9 @@ mostly just talks to the agent.
 
 - Team nickname: `funky-lobsters`. A/B test page: **`/26fd193`**, stats at **`/26fd193/stats`**
   (from `printf %s funky-lobsters | shasum`, never `echo`).
-- **The A/B page must also record each visitor's traffic source** from the HTTP `Referer` header
-  (Law School, SOM and a third source). This is graded. See "Addendum from class" in `docs/context/course-requirements.md`.
+- **Traffic-source tracking is no longer graded** (Kyle dropped it, 2026-12-16). The A/B page still records each visitor's
+  traffic source from the HTTP `Referer` header (extra `/stats` keys are allowed). See "Addendum from class" in
+  `docs/context/course-requirements.md`.
 - Login is by **email + password** (custom user model `accounts.User`). Log in page is `/login/`.
 - Local development uses a Neon Postgres "dev" database via `DATABASE_URL` in `.env`.
   Tests use a throwaway SQLite database by default (set `TEST_DATABASE_URL` to test against Postgres).
