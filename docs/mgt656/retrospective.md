@@ -7,9 +7,9 @@
 - **We shipped a real product by directing AI agents.** We wrote the user stories, made the product decisions and
   reviewed every change; the agents wrote the code. By Dec 11 our daily startup scout listed jobs at 107 young startups
   and funds, up from a hand-made list of 8.
-- **A separate review agent on every PR caught real bugs before users did,** such as closed jobs still showing in
-  "For you" and jobs listed twice. Every change also passed automated tests and a secrets scan (667 tests and browser
-  tests by the end).
+- **From Sprint 2 on, a separate review agent checked every PR and caught real bugs before users did,** such as
+  closed jobs still showing in "For you" and jobs listed twice. Every change also had to pass automated tests and a
+  secrets scan (667 tests and browser tests by the end).
 - **The A/B page was right on the first try,** because we wrote Kyle's spec into the agent's instructions first.
 
 ## What we would do differently
